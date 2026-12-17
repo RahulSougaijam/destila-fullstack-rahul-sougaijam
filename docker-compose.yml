@@ -1,0 +1,47 @@
+# One command:  docker compose up --build    then open http://localhost:8080
+# The data pack is NOT in the image or in git: put it in ./data (data/tables/*.csv, data/bonus/*.csv).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: destila
+      POSTGRES_PASSWORD: destila
+      POSTGRES_DB: destila
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U destila -d destila"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    # no port published: only the api talks to it (avoids clashing with a Postgres already on your laptop)
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://destila:destila@db:5432/destila
+      DATA_DIR: /data/tables
+      TEST_DATABASE_URL: postgresql://destila:destila@db:5432/postgres
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

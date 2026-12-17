@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/* One palette for the whole app. Each colour has ONE meaning everywhere:
+   risk  (muted rust)  = under 30% will get built / value held back
+   warn  (amber)       = 30-50% will get built
+   ok    (muted green) = 50% or more will get built / part ready
+   Everything else is neutral grey. Colour is never shown without a number or a word. */
+@theme {
+  --color-canvas: #f7f7f5;
+  --color-card: #ffffff;
+  --color-ink: #1a1a1a;
+  --color-muted: #555555;
+  --color-faint: #8a8a8a;
+  --color-hair: #e4e3e0;
+  --color-neutral-soft: #efeeeb;
+
+  --color-risk: #a8461f;
+  --color-risk-fill: #c2603a;
+  --color-risk-soft: #f4dfd3;
+
+  --color-warn: #8a5a00;
+  --color-warn-fill: #d29a2c;
+  --color-warn-soft: #f7e9c9;
+
+  --color-ok: #2f6b35;
+  --color-ok-fill: #5f9a62;
+  --color-ok-soft: #e1eedf;
+
+  --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.tabular { font-variant-numeric: tabular-nums; }
+.label { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; }
