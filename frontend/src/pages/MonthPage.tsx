@@ -72,7 +72,7 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
               gapPts={s.backtest_note ? (s.backtest_note.actual - s.backtest_note.predicted) * 100 : null}
               gapLabel={s.backtest_note ? `November's forecast ended up ${((s.backtest_note.actual - s.backtest_note.predicted) * 100).toFixed(1)} points too low; this is the same gap from today's number.` : undefined} />
           )}
-          {!h.final && <WatchOuts name={name} />}
+          {!h.final && <WatchOuts name={name} atRisk={h.value_at_risk_month} slip={h.value_at_risk_execution} />}
           {h.excluded.length > 0 && (
             <p className="mt-1 text-[15px] text-muted">
               Left out of the score: {h.excluded.map((x) => `${x.so_id} (${x.reason.toLowerCase()}, ${x.units} units)`).join(", ")}
@@ -103,7 +103,7 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
 }
 
 /** What the month average can hide: lines under the score, from the same run. */
-function WatchOuts({ name }: { name: string }) {
+function WatchOuts({ name, atRisk, slip }: { name: string; atRisk: number; slip: number }) {
   const { month, asOf } = useScope()
   const w = useApi<WatchOutsResp>(q("/api/watch-outs", { month, as_of: asOf }))
   const [showAll, setShowAll] = useState(false)
@@ -142,7 +142,8 @@ function WatchOuts({ name }: { name: string }) {
   const ev = w.data.evidence
   if (ev) rows.push(
     <li key="ev" className="text-muted">
-      <b className="font-semibold text-ink">How sure:</b> of the {money("month", ev.total)} held back by parts,{" "}
+      <b className="font-semibold text-ink">How sure:</b> of the {money("month", ev.total)} held back by parts
+      {" "}({money("month", atRisk)} minus {money("month", slip)} production slip),{" "}
       {pct(ev.high ?? 0)} is timed from each supplier's or buyer's own history, {pct(ev.low ?? 0)} from similar suppliers,{" "}
       {pct(ev.stale ?? 0)} from how very old POs went, and {pct(ev.none ?? 0)} is counted as not arriving (waiting longer than anything on record).
     </li>)

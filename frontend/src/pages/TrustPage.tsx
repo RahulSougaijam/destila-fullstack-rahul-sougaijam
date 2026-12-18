@@ -107,7 +107,10 @@ function TrustHeadline() {
   const dec = useApi<DidItWorkResp>(q("/api/did-it-work", { month: "2026-12", as_of: asOf }))
   const nov = useApi<DidItWorkResp>(q("/api/did-it-work", { month: "2026-11", as_of: asOf }))
   const checked = (st: typeof dec) => (st.status === "ok" && st.data.status === "checked" ? st.data : null)
-  const data = checked(dec) ?? checked(nov)
+  // December decides which month the line is about: wait for it, so November never flashes up first.
+  // Only if December cannot be checked yet does the line fall back to November (once that has loaded).
+  if (dec.status !== "ok") return null
+  const data = checked(dec) ?? (nov.status === "ok" ? checked(nov) : null)
   if (!data) return null
   const a = data.orders_acted_on, n = data.orders_not_acted_on
   if (a.avg_change_pts == null || n.avg_change_pts == null) return null

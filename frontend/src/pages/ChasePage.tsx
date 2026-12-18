@@ -54,7 +54,8 @@ export function ChasePage() {
             <WhatIfBar actions={view === "ranked" ? basket : []} monthName={MONTH_NAME[month] ?? month} onClear={() => setBasket([])}
               noPoints={basket.filter((k) => c.items.find((i) => i.key === k)?.gain_pts == null).length} />
 
-            {view === "ranked" && !owner && <BestSet monthName={MONTH_NAME[month] ?? month} onTick={(keys) => setBasket(keys)} />}
+            {view === "ranked" && !owner && <BestSet monthName={MONTH_NAME[month] ?? month} onTick={(keys) => setBasket(keys)}
+              ranked={[...c.items].sort((a, b) => a.rank - b.rank).map((i) => i.key)} />}
 
             {view === "ranked" && <Card>
               <CardHeader>
@@ -154,7 +155,7 @@ function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owne
 }
 
 /** "Best 5 together": picked one at a time, each a real re-run with the ones before it (the API does it). */
-function BestSet({ monthName, onTick }: { monthName: string; onTick: (keys: string[]) => void }) {
+function BestSet({ monthName, onTick, ranked }: { monthName: string; onTick: (keys: string[]) => void; ranked: string[] }) {
   const { month, asOf } = useScope()
   const [asked, setAsked] = useState(false)
   const r = useApi<BestSetResp>(asked ? q("/api/best-set", { month, as_of: asOf, n: 5 }) : null)
@@ -180,7 +181,12 @@ function BestSet({ monthName, onTick }: { monthName: string; onTick: (keys: stri
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
                 <span className="text-[30px] font-semibold tabular">{pct(b.base)} → {pct(b.after)}</span>
                 <span className="text-[18px]">if these {b.actions.length} are done <b className="font-semibold">(+{b.gain_pts.toFixed(1)} points together</b>
-                  {b.alone_sum_pts.toFixed(1) !== b.gain_pts.toFixed(1) ? `; ${b.alone_sum_pts.toFixed(1)} if their single gains were simply added` : ""})</span>
+                  {(() => {
+                    // same actions as the top of the ranked list (any order): nothing to gain from picking them together
+                    const top = new Set(ranked.slice(0, b.actions.length))
+                    if (b.actions.every((x) => top.has(x.key))) return "; their gains simply add up, so the top 5 of the list is already the best set"
+                    return b.alone_sum_pts.toFixed(1) !== b.gain_pts.toFixed(1) ? `; ${b.alone_sum_pts.toFixed(1)} if their single gains were simply added` : ""
+                  })()})</span>
               </div>
               <ol className="mt-3 flex flex-col gap-1.5 text-[16px]">
                 {b.actions.map((x, i) => (
