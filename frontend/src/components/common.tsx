@@ -6,7 +6,7 @@ import type { ApiState } from "@/lib/api"
 /** Tiny legend: shown next to anything coloured, so nobody has to guess. */
 export function Legend({ className = "", past = false }: { className?: string; past?: boolean }) {
   return (
-    <div className={`flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted ${className}`}>
+    <div className={`flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted ${className}`}>
       {(["risk", "warn", "ok"] as Band[]).map((b) => (
         <span key={b} className="inline-flex items-center gap-1.5">
           <span className={`inline-block h-3 w-3 rounded-sm ${BAND_CLASS[b].fill}`} />

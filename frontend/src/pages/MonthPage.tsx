@@ -6,6 +6,7 @@ import { Badge, ScoreBadge } from "@/components/ui/badge"
 import { Flow, type FlowSel } from "@/components/Flow"
 import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { RangeBar, Trend } from "@/components/Charts"
+import { ActionSummary, Deadline } from "@/components/ActionWhy"
 import { q, useApi, type ChaseItem, type ChaseResp, type FlowResp, type ForecastResp, type Rollup, type ScoreResp, type SinceResp, type TrendResp } from "@/lib/api"
 import { BAND_CLASS, MONTH_NAME, band, dayLabel, money, pct, pct1, points, shortDate, units } from "@/lib/format"
 
@@ -135,7 +136,7 @@ function TrendBlock({ month, title }: { month: string; title: string }) {
     <div className="mt-4 border-t border-hair pt-3">
       <div className="label mb-1">{title}</div>
       <Trend points={tr.data.points} />
-      {tr.data.still_working_out.length > 0 && <div className="text-[12px] text-muted">More weekly dates are still being worked out.</div>}
+      {tr.data.still_working_out.length > 0 && <div className="text-[14px] text-muted">More weekly dates are still being worked out.</div>}
     </div>
   )
 }
@@ -179,38 +180,13 @@ function StartNow() {
   )
 }
 
-export function Deadline({ item }: { item: Pick<ChaseItem, "deadline" | "decide_by"> & { wait_cost?: number | null } }) {
-  const { asOf, month } = useScope()
-  const overdue = item.decide_by != null && item.decide_by < asOf
-  return (
-    <>
-      <div className={`text-[15px] ${overdue ? "text-muted" : "font-medium"}`}>{item.deadline}</div>
-      <WaitCost cost={item.wait_cost} month={MONTH_NAME[month] ?? month} />
-    </>
-  )
-}
-
-/** "What waiting costs": the month's expected value lost if this is done tomorrow instead of today. */
-export function WaitCost({ cost, month }: { cost?: number | null; month: string }) {
-  if (cost == null) return null
-  if (cost < 5e4) return <div className="text-[14px] text-muted">Waiting a day costs little yet</div>
-  return <div className="text-[15px] font-semibold">Each day it waits costs about {money("action", cost)} of {month}</div>
-}
-
 function ActionList({ items }: { items: ChaseItem[] }) {
   return (
     <div>
       {items.map((i) => (
         <div key={i.key} className="grid grid-cols-[1fr_auto] gap-4 border-t border-hair py-2.5">
-          <div>
-            <div className="text-[16px]">{i.action}</div>
-            <div className="text-[15px] text-muted">{i.owner} · {i.why}</div>
-            {i.deadline && <Deadline item={i} />}
-          </div>
-          <div className="text-right">
-            <div className="text-[18px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}</div>
-            <div className="text-[14px] text-muted tabular">holds back {money("action", i.holds_back)}</div>
-          </div>
+          <ActionSummary i={i} />
+          <div className="text-right text-[18px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}</div>
         </div>
       ))}
     </div>
@@ -240,7 +216,7 @@ function FlowSection() {
             <>
               <Flow data={f} sel={sel} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built.</span>
+                <span className="text-[14px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built.</span>
                 <Legend />
               </div>
               {f.single_points.length > 0 && (
@@ -379,25 +355,25 @@ function Calendar({ final }: { final: boolean }) {
           return (
             <>
               <div className="grid grid-cols-7 gap-1.5">
-                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => <div key={w} className="text-[13px] text-muted">{w}</div>)}
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => <div key={w} className="text-[14px] text-muted">{w}</div>)}
                 {cells.map((day, i) => {
                   if (day == null) return <div key={`e${i}`} />
                   const iso = `${month}-${String(day).padStart(2, "0")}`
                   const r = by.get(iso)
-                  if (!r) return <div key={iso} className="min-h-[54px] rounded-md px-2 py-1 text-[13px] text-faint">{day}</div>
+                  if (!r) return <div key={iso} className="min-h-[54px] rounded-md px-2 py-1 text-[14px] text-faint">{day}</div>
                   const past = !final && iso < asOf
                   const b = BAND_CLASS[band(r.score_month)]
                   return (
                     <Link key={iso} to={`/orders?${qs}&day=${iso}`} title={`${dayLabel(iso)}: ${pct(r.score_month)} of ${money("day", r.planned_value)}`}
                       className={`min-h-[54px] rounded-md px-2 py-1 hover:outline hover:outline-1 hover:outline-ink ${past ? "bg-neutral-soft text-muted" : `${b.soft} ${b.text}`}`}>
-                      <div className="text-[13px]">{day}</div>
+                      <div className="text-[14px]">{day}</div>
                       <div className="text-[18px] font-semibold leading-tight tabular">{pct(r.score_month)}</div>
                     </Link>
                   )
                 })}
               </div>
               <Legend className="mt-3" past={final} />
-              {!final && <p className="mt-1 text-[13px] text-muted">Grey = days already past (partly built). Blank = no build planned. Click a day for its orders.</p>}
+              {!final && <p className="mt-1 text-[14px] text-muted">Grey = days already past (partly built). Blank = no build planned. Click a day for its orders.</p>}
             </>
           )
         }}</Gate>

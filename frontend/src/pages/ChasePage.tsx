@@ -1,20 +1,15 @@
 import { useState } from "react"
-import { Link } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Gate, SectionTitle, useScope } from "@/components/common"
 import { WhatIfPanel } from "@/components/WhatIf"
-import { Deadline } from "./MonthPage"
+import { ActionWhy, WhyButton, decideText } from "@/components/ActionWhy"
 import { q, useApi, type ChaseItem, type ChaseResp, type ScoreResp } from "@/lib/api"
-import { MONTH_NAME, money, pct } from "@/lib/format"
+import { MONTH_NAME, money } from "@/lib/format"
 
-const KIND_WORD: Record<string, string> = {
-  with_supplier: "Chase supplier", awaiting_approval: "Approve PO", no_po: "Raise PO", in_qc: "Quality check", bom: "Approve BOM",
-}
 
 /** The chase list: what to do, who, by when, how many points it adds, how sure. Tick items to see them together. */
 export function ChasePage() {
-  const { month, asOf, qs } = useScope()
+  const { month, asOf } = useScope()
   const [owner, setOwner] = useState<string | null>(null)
   const [basket, setBasket] = useState<string[]>([])
   const [view, setView] = useState<"ranked" | "person">("ranked")
@@ -69,36 +64,16 @@ export function ChasePage() {
                 </SectionTitle>
               </CardHeader>
               <CardContent className="pt-0">
-                <div className="grid grid-cols-[28px_1fr_110px_100px] gap-3 pb-2 text-[14px] text-muted">
-                  <span /><span>What to do · who · by when</span><span className="text-right">Adds</span><span className="text-right">Holds back</span>
+                <div className="grid grid-cols-[28px_1fr_170px_110px] gap-3 pb-2 text-[14px] text-muted">
+                  <span /><span>What to do · who</span><span>Decide by</span><span className="text-right">Adds</span>
                 </div>
-                {items.map((i) => {
-                  const spof = i.supplier_orders != null && nOrders > 0 && i.supplier_orders >= 0.25 * nOrders
-                  return (
-                    <label key={i.key} data-burst data-dot-from={i.so_id ? `so:${i.so_id}` : undefined} data-dot-to={i.so_id ? `so:${i.so_id}` : undefined} className="grid cursor-pointer grid-cols-[28px_1fr_110px_100px] items-start gap-3 border-t border-hair py-3 hover:bg-neutral-soft">
-                      <input type="checkbox" className="mt-1.5 h-4 w-4" checked={basket.includes(i.key)} onChange={() => toggle(i.key)} disabled={i.kind === "bom"} />
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-[17px]">
-                          <span className="text-[14px] text-muted">#{i.rank} · {KIND_WORD[i.kind]}</span>
-                          {spof && <Badge className="bg-neutral-soft text-ink">Supplier holds up {i.supplier_orders} of {nOrders} orders</Badge>}
-                        </div>
-                        <div className="text-[17px]">{i.action}</div>
-                        <div className="text-[15px] text-muted">
-                          <b className="font-semibold text-ink">{i.owner}</b> · {i.why}
-                          {i.so_id && <> · <Link className="underline" to={`/orders/${i.so_id}?${qs}`} onClick={(e) => e.stopPropagation()}>{i.so_id}</Link></>}
-                        </div>
-                        {i.deadline && <Deadline item={i} />}
-                        <div className="text-[14px] text-muted">How sure: {i.confidence} · chance it is in time now: {pct(i.p_in_time)}</div>
-                      </div>
-                      <div className="text-right text-[19px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}
-                        <div className="text-[13px] font-normal text-muted">{i.gain_pts != null ? i.what_if : "approving a BOM alone adds no parts"}</div></div>
-                      <div className="text-right text-[16px] tabular">{money("action", i.holds_back)}</div>
-                    </label>
-                  )
-                })}
-                <p className="mt-3 text-[13px] text-muted">
+                {items.map((i) => (
+                  <ChaseRow key={i.key} i={i} ticked={basket.includes(i.key)} onTick={() => toggle(i.key)}
+                    nOrders={nOrders} asOf={asOf} />
+                ))}
+                <p className="mt-3 text-[14px] text-muted">
                   Points are worked out exactly for the 40 actions holding back the most; the rest are listed by value held back.
-                  "Holds back" = plan value this action is blamed for; "adds" = how much the month's score rises if only this is done.
+                  "Adds" = how much the month's score rises if only this is done. "Why" shows the reasoning, how sure we are and the value it holds back.
                 </p>
               </CardContent>
             </Card>}
@@ -109,8 +84,31 @@ export function ChasePage() {
   )
 }
 
+/** One chase action: what, who, decide by, points. Everything else (the reasoning) sits behind "Why". */
+function ChaseRow({ i, ticked, onTick, nOrders, asOf }: { i: ChaseItem; ticked: boolean; onTick: () => void; nOrders: number; asOf: string }) {
+  const [open, setOpen] = useState(false)
+  const d = decideText(i, asOf)
+  return (
+    <div data-dot-from={i.so_id ? `so:${i.so_id}` : undefined} data-dot-to={i.so_id ? `so:${i.so_id}` : undefined}
+      className="grid grid-cols-[28px_1fr_170px_110px] items-start gap-3 border-t border-hair py-3 hover:bg-neutral-soft">
+      <input type="checkbox" data-burst aria-label={`Tick: ${i.action}`} className="mt-1.5 h-4 w-4 cursor-pointer" checked={ticked} onChange={onTick} disabled={i.kind === "bom"} />
+      <div>
+        <div className="text-[17px]">{i.action}</div>
+        <div className="flex flex-wrap items-baseline gap-x-2 text-[15px]">
+          <b className="font-semibold">{i.owner}</b><span className="text-muted">·</span>
+          <WhyButton open={open} onClick={() => setOpen(!open)} />
+        </div>
+        {open && <ActionWhy i={i} nOrders={nOrders} />}
+      </div>
+      <div className={`text-[16px] ${d.late ? "font-semibold text-risk" : ""}`}>{d.text || "–"}</div>
+      <div className="text-right text-[19px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}</div>
+    </div>
+  )
+}
+
 /** Work queue: each person's top actions, and what doing them together (today) would add. */
 function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owner: string; actions: number; holds_back: number }[]; month: string }) {
+  const { asOf } = useScope()
   const [open, setOpen] = useState<string | null>(null)
   return (
     <div className="flex flex-col gap-4">
@@ -140,7 +138,7 @@ function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owne
                   <ol className="mt-2">
                     {top.map((i) => (
                       <li key={i.key} className="grid grid-cols-[1fr_auto] gap-4 border-t border-hair py-2 text-[16px]">
-                        <span>{i.action}{i.deadline && <span className="block text-[14px] text-muted">{i.deadline}</span>}</span>
+                        <span>{i.action}{decideText(i, asOf).text && <span className={`block text-[15px] ${decideText(i, asOf).late ? "font-semibold text-risk" : "text-muted"}`}>{i.owner} · {decideText(i, asOf).text}</span>}</span>
                         <span className="text-right font-semibold tabular">+{i.gain_pts!.toFixed(1)} pts</span>
                       </li>
                     ))}

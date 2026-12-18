@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
 import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { WhatIfPanel, type DateChange } from "@/components/WhatIf"
-import { Deadline } from "./MonthPage"
+import { ActionSummary } from "@/components/ActionWhy"
 import { readyText } from "./OrdersPage"
 import { q, useApi } from "@/lib/api"
 import { MONTH_NAME, money, pct, shortDate, units } from "@/lib/format"
@@ -15,7 +15,7 @@ type Src = { sid: string; kind: string; po_id: string | null; vendor_name: strin
 type Part = { rm_code: string; rm_name: string; need: number; order_stock: number; blocks_share: number; short: boolean; sources: Src[] }
 type Line = { plan_line_id: string; build_date: string; fg_name: string; planned_qty: number; planned_value: number; remaining: number
   built_in_month: number; exp_value_month: number; score_month: number; main_blocker: string | null; main_blocker_name: string | null; parts: Part[] }
-type Action = { key: string; kind: string; action: string; owner: string; gain_pts: number | null; holds_back: number; deadline: string | null; decide_by: string | null; why: string; wait_cost: number | null }
+type Action = { key: string; kind: string; action: string; owner: string; gain_pts: number | null; holds_back: number; deadline: string | null; decide_by: string | null; why: string; wait_cost: number | null; confidence?: string }
 type OrderResp = { order: { key: string; customer: string; planned_value: number; exp_value_month: number; value_at_risk: number; score_month: number }
   dates: { due_date: string; last_plan_date: string; ready_p50: string | null; ready_p80: string | null; act_p50: string | null; act_p80: string | null } | null
   lines: Line[]; actions: Action[] }
@@ -75,7 +75,7 @@ export function OrderPage() {
                     <>
                       <div>Customer due date: <b className="font-semibold">{shortDate(o.dates.due_date)}</b> · last planned build {shortDate(o.dates.last_plan_date)}</div>
                       {rt && <div className="mt-1">Ready to build everything: <b className="font-semibold">{rt.main}</b>{rt.sub && <div className="text-[15px] text-muted">{rt.sub}</div>}</div>}
-                      <div className="mt-1 text-[13px] text-muted">Likely = half of simulated futures, safe = 8 in 10. Cautious; no line capacity limit.</div>
+                      <div className="mt-1 text-[14px] text-muted">Likely = half of simulated futures, safe = 8 in 10. Cautious; no line capacity limit.</div>
                     </>
                   )}
                 </div>
@@ -87,14 +87,9 @@ export function OrderPage() {
                 <CardHeader><SectionTitle>What to do for {soId} · ranked by points for the month</SectionTitle></CardHeader>
                 <CardContent className="pt-0">
                   {o.actions.slice(0, 6).map((a) => (
-                    <div key={a.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-t border-hair py-2.5">
-                      <div>
-                        <div className="text-[16px]">{a.action}</div>
-                        <div className="text-[15px] text-muted">{a.owner} · {a.why}</div>
-                        {a.deadline && <Deadline item={a} />}
-                      </div>
-                      <div className="text-right"><div className="text-[18px] font-semibold">{a.gain_pts != null ? `+${a.gain_pts.toFixed(1)} pts` : "–"}</div>
-                        <div className="text-[14px] text-muted">holds back {money("action", a.holds_back)}</div></div>
+                    <div key={a.key} className="grid grid-cols-[1fr_auto_auto] items-start gap-4 border-t border-hair py-2.5">
+                      <ActionSummary i={a} />
+                      <div className="text-right text-[18px] font-semibold">{a.gain_pts != null ? `+${a.gain_pts.toFixed(1)} pts` : "–"}</div>
                       {a.kind !== "bom" ? <button className="rounded-md border border-hair px-3 py-1.5 text-[15px] hover:bg-neutral-soft" onClick={() => setAct(act === a.key ? null : a.key)}>{act === a.key ? "Close" : "What if"}</button> : <span />}
                     </div>
                   ))}

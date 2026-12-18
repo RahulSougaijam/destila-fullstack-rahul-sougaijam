@@ -26,8 +26,8 @@ function Header() {
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
         <div className="flex items-center">
           <div className="leading-tight">
-            <div className="text-[9.5px] font-semibold tracking-wide">PLANTHRU</div>
-            <div className="text-[12px] text-muted">how much of the plan will get built, and what to chase first</div>
+            <div className="text-[14px] font-semibold tracking-wide">PLANTHRU</div>
+            <div className="text-[14px] text-muted">how much of the plan will get built, and what to chase first</div>
           </div>
         </div>
         <nav className="flex flex-wrap gap-1">
@@ -74,7 +74,7 @@ export default function App() {
           <Route path="/inbox" element={<InboxPage />} />
         </Routes>
       </main>
-      <footer className="mx-auto max-w-[1200px] px-6 pb-6 pt-2 text-[13px] text-muted">PLANTHRU · built by Rahul Sougaijam</footer>
+      <footer className="mx-auto max-w-[1200px] px-6 pb-6 pt-2 text-[14px] text-muted">PLANTHRU · built by Rahul Sougaijam</footer>
       <DotLayer />
     </div>
   )

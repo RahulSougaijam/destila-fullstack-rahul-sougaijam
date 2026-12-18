@@ -1,8 +1,10 @@
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
 import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { OrderTimeline, TimelineAxis, daysLate, timelineDomain } from "@/components/Charts"
+import { WhyButton } from "@/components/ActionWhy"
 import { q, useApi, type Rollup, type ScoreResp } from "@/lib/api"
 import { MONTH_NAME, dayLabel, money, pct, shortDate } from "@/lib/format"
 
@@ -14,6 +16,44 @@ export function readyText(r: Pick<Rollup, "ready_p50" | "ready_p80" | "act_p50" 
 }
 
 /** Every order of the month in one plain list (all 30 for December), filterable by customer or day. */
+/** One short plain line per order: "Ready about 22 Dec · 9 days late". */
+export function readyLine(r: Pick<Rollup, "ready_p50" | "ready_p80" | "act_p50" | "act_p80" | "due_date">): { text: string; late: number | null } {
+  const late = daysLate(r)
+  const tail = late != null ? ` · ${late} day${late === 1 ? "" : "s"} late` : r.due_date && (r.ready_p50 ?? r.act_p50) ? " · on time" : ""
+  if (r.ready_p50) return { text: `Ready about ${shortDate(r.ready_p50)}${tail}`, late }
+  if (r.act_p50) return { text: `Ready about ${shortDate(r.act_p50)} once POs are raised${tail}`, late }
+  return { text: "Later than the data can show", late: null }
+}
+
+/** The plain line, and behind "Why" the timeline and the dates that make it up. */
+function ReadyCell({ r, dom }: { r: Rollup; dom: [number, number] }) {
+  const [open, setOpen] = useState(false)
+  const line = readyLine(r)
+  const rt = readyText(r)
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline gap-x-2 text-[16px]">
+        <span className={line.late != null ? "font-medium text-risk" : "font-medium"}>{line.text}</span>
+        <WhyButton open={open} onClick={() => setOpen(!open)} />
+      </div>
+      {open && (
+        <div className="mt-1.5 rounded-md bg-neutral-soft px-3 py-2 text-[15px] text-muted">
+          <TimelineAxis domain={dom} />
+          <OrderTimeline r={r} domain={dom} />
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[14px]">
+            <span className="flex items-center gap-1"><span className="inline-block h-3 w-[2px] bg-ink" />customer due</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-3 w-[2px] bg-[#8a8a8a]" />last planned build</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-2 w-4 rounded-sm bg-ink" />likely → safe</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-2 w-4 rounded-sm border border-ink" />only if POs raised/approved today</span>
+          </div>
+          <div className="mt-1">{rt.main}{rt.sub ? ` · ${rt.sub}` : ""}</div>
+          <div>Customer due {shortDate(r.due_date)} · last planned build {shortDate(r.last_plan_date)}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function OrdersPage() {
   const { month, asOf, qs } = useScope()
   const [sp, setSp] = useSearchParams()
@@ -70,23 +110,11 @@ export function OrdersPage() {
                       <th className="text-right font-medium">{final ? "Was built" : "Will get built"}</th>
                       <th className="text-right font-medium">Planned</th>
                       <th className="text-right font-medium">{final ? "Not built" : "At risk"}</th>
-                      {!final && (
-                        <th className="pl-6 font-medium">
-                          When it can be ready to build
-                          <div className="flex flex-wrap items-center gap-x-3 text-[12px] font-normal text-muted">
-                            <span className="flex items-center gap-1"><span className="inline-block h-3 w-[2px] bg-ink" />customer due</span>
-                            <span className="flex items-center gap-1"><span className="inline-block h-3 w-[2px] bg-[#9a9995]" />last planned build</span>
-                            <span className="flex items-center gap-1"><span className="inline-block h-2 w-4 rounded-sm bg-ink" />likely → safe</span>
-                            <span className="flex items-center gap-1"><span className="inline-block h-2 w-4 rounded-sm border border-ink" />only if POs approved today</span>
-                          </div>
-                          <TimelineAxis domain={dom} />
-                        </th>
-                      )}
+                      {!final && <th className="pl-6 font-medium">When it can be ready</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {o.orders.map((r) => {
-                      const rt = readyText(r)
                       return (
                         <tr key={r.key} className="border-t border-hair hover:bg-neutral-soft">
                           <td className="py-2.5 font-medium"><Link className="underline decoration-hair" to={`/orders/${r.key}?${qs}`}>{r.key}</Link></td>
@@ -95,11 +123,8 @@ export function OrdersPage() {
                           <td className="text-right tabular">{money("order", r.planned_value)}</td>
                           <td className="text-right tabular">{money("order", r.value_at_risk)}</td>
                           {!final && (
-                            <td className="py-1.5 pl-6 text-[14px]">
-                              <OrderTimeline r={r} domain={dom} />
-                              <span className="font-medium">{rt.main}</span>
-                              {daysLate(r) != null && <span className="text-risk"> · {daysLate(r)} days after due ({shortDate(r.due_date)})</span>}
-                              {rt.sub && <div className="text-[12px] text-muted">{rt.sub}</div>}
+                            <td className="py-1.5 pl-6">
+                              <ReadyCell r={r} dom={dom} />
                             </td>
                           )}
                         </tr>
@@ -117,7 +142,7 @@ export function OrdersPage() {
                   </tfoot>
                 </table>
                 <Legend className="mt-3" past={final} />
-                {!final && <p className="mt-1 text-[13px] text-muted">Ready dates: likely = half of the simulated futures, safe = 8 in 10. They assume no limit on line capacity and are cautious (the last back-test was cautious).</p>}
+                {!final && <p className="mt-1 text-[14px] text-muted">"Ready about" = likely, half of the simulated futures; "Why" shows the safe date (8 in 10) and the timeline. They assume no limit on line capacity and are cautious (the last back-test was cautious).</p>}
               </>
             )
           }}</Gate>

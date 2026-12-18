@@ -39,12 +39,12 @@ const SEV_CLASS: Record<string, string> = {
 }
 
 function SevBadge({ s }: { s: string }) {
-  return <span className={`inline-block rounded px-1.5 py-0.5 text-[13px] font-medium ${SEV_CLASS[s]}`}>{s}</span>
+  return <span className={`inline-block rounded px-1.5 py-0.5 text-[14px] font-medium ${SEV_CLASS[s]}`}>{s}</span>
 }
 
 function SevCounts({ x }: { x: Sev; compact?: boolean }) {
   return (
-    <span className="inline-flex gap-1.5 text-[13px] tabular">
+    <span className="inline-flex gap-1.5 text-[14px] tabular">
       {x.critical > 0 && <span className="rounded bg-risk-soft px-1.5 text-risk">{x.critical} Critical</span>}
       {x.warning > 0 && <span className="rounded bg-warn-soft px-1.5 text-warn">{x.warning} Warning</span>}
       {x.watch > 0 && <span className="rounded bg-neutral-soft px-1.5 text-muted">{x.watch} Watch</span>}
@@ -73,7 +73,7 @@ export function InboxPage() {
           <Card>
             <CardContent className="flex flex-wrap items-end gap-3 pt-5">
               {FILTERS.map((x) => (
-                <label key={x.key} className="flex flex-col text-[13px] text-muted">
+                <label key={x.key} className="flex flex-col text-[14px] text-muted">
                   {x.label}
                   <select value={f[x.key] ?? ""} onChange={(e) => set(x.key, e.target.value || null)} data-burst
                     className={`mt-0.5 rounded-md border bg-card px-2 py-1.5 text-[15px] text-ink ${f[x.key] ? "border-ink" : "border-hair"}`}>
@@ -82,7 +82,7 @@ export function InboxPage() {
                   </select>
                 </label>
               ))}
-              <label className="flex min-w-[220px] flex-1 flex-col text-[13px] text-muted">
+              <label className="flex min-w-[220px] flex-1 flex-col text-[14px] text-muted">
                 Search
                 <input value={f.q ?? ""} onChange={(e) => set("q", e.target.value || null)} placeholder="Order, product, part, supplier or PO"
                   className="mt-0.5 rounded-md border border-hair bg-card px-2 py-1.5 text-[15px] text-ink" />
@@ -113,7 +113,7 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
           <div className="mt-2 text-[42px] font-semibold leading-tight tabular">{money("month", d.all.value)}
             <span className="text-[20px] font-normal text-muted"> at risk across {d.all.orders} orders</span></div>
           <div className="text-[17px]">{units(d.all.rows)} open problems on {d.all.builds} product builds (15 Dec – 30 Jan)</div>
-          <p className="mt-2 text-[13px] text-muted">
+          <p className="mt-2 text-[14px] text-muted">
             Counted once per build: the file repeats a build's value on every part row (adding rows would say {money("month", d.all.value_if_rows_added)}).
             {d.all.no_value_builds > 0 && ` ${d.all.no_value_builds} build (${d.all.no_value_rows} rows) has no value given and is not in the total.`}
             {" "}Not the same as the plan score's ₹ at risk: different builds and dates.
@@ -139,8 +139,8 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
               <SevCounts x={o} compact />
             </button>
           ))}
-          <p className="mt-2 text-[13px] text-muted">Problems add up to {d.all.rows}. ₹ per owner overlaps: one build can wait on several owners.</p>
-          <p className="mt-1 text-[13px] text-muted">Severity = days to the build date: Critical 7 or less, Warning 8–21, Watch 22 or more.</p>
+          <p className="mt-2 text-[14px] text-muted">Problems add up to {d.all.rows}. ₹ per owner overlaps: one build can wait on several owners.</p>
+          <p className="mt-1 text-[14px] text-muted">Severity = days to the build date: Critical 7 or less, Warning 8–21, Watch 22 or more.</p>
         </CardContent>
       </Card>
     </div>
@@ -151,14 +151,14 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
 function Strips({ d, set, f }: { d: InboxResp; set: (k: string, v: string | null) => void; f: Record<string, string | null> }) {
   return (
     <Card>
-      <CardHeader><SectionTitle right={<span className="text-[13px] text-muted">click a stage to filter</span>}>Where it is stuck · stages in order</SectionTitle></CardHeader>
+      <CardHeader><SectionTitle right={<span className="text-[14px] text-muted">click a stage to filter</span>}>Where it is stuck · stages in order</SectionTitle></CardHeader>
       <CardContent className="grid grid-cols-2 gap-2 pt-0 md:grid-cols-4 lg:grid-cols-7">
         {d.stages.map((s, i) => (
           <button key={s.key} onClick={() => set("stage", f.stage === s.key ? null : s.key)} data-burst
             className={`flex flex-col rounded-lg border px-3 py-2 text-left hover:bg-neutral-soft ${f.stage === s.key ? "border-ink" : "border-hair"} ${s.rows === 0 ? "opacity-50" : ""}`}>
-            <span className="text-[12px] text-muted">{i + 1}. {s.key}</span>
+            <span className="text-[14px] text-muted">{i + 1}. {s.key}</span>
             <span className="text-[26px] font-semibold leading-tight tabular">{s.rows}</span>
-            <span className="text-[12px] text-muted">{s.critical > 0 ? <span className="text-risk">{s.critical} Critical · </span> : null}{s.builds} builds</span>
+            <span className="text-[14px] text-muted">{s.critical > 0 ? <span className="text-risk">{s.critical} Critical · </span> : null}{s.builds} builds</span>
           </button>
         ))}
       </CardContent>
@@ -188,7 +188,7 @@ function MyList({ d, owner }: { d: InboxResp; owner: string }) {
                 <SevCounts x={s} />
               </div>
             ))}
-            <p className="mt-2 text-[13px] text-muted">Ranked by Critical problems, then value of builds touched, then the longest wait.</p>
+            <p className="mt-2 text-[14px] text-muted">Ranked by Critical problems, then value of builds touched, then the longest wait.</p>
           </>
         )}
       </CardContent>
@@ -245,7 +245,7 @@ function Tree({ d, group, set, open, setOpen }: {
                   <div key={b.key}>
                     <Row k={`b:${t.key}:${b.key}`} open={isOpen(`b:${t.key}:${b.key}`)} toggle={toggle} level={2}
                       left={<>{b.fg_name} <span className="text-muted">· build {shortDate(b.build_date)} · {units(b.planned_qty)} units · {plural(b.rows, "part")} short</span></>}
-                      right={<><SevCounts x={b} compact /><span className="w-[90px] text-right tabular">{b.value == null ? <span className="text-[13px] text-muted">value not given</span> : money("line", b.value)}</span></>} />
+                      right={<><SevCounts x={b} compact /><span className="w-[90px] text-right tabular">{b.value == null ? <span className="text-[14px] text-muted">value not given</span> : money("line", b.value)}</span></>} />
                     {isOpen(`b:${t.key}:${b.key}`) && <Parts parts={b.parts} so={o.so_id} month={monthOf(b.build_date)} fc={d.forecast} />}
                   </div>
                 ))}
@@ -275,7 +275,7 @@ function Row({ k, open, toggle, level, left, right }: { k: string; open: boolean
 function Parts({ parts, so, month, fc }: { parts: Part[]; so: string; month: string; fc: Record<string, Forecast> }) {
   return (
     <div className="mb-2 ml-[66px] rounded-md border border-hair bg-canvas">
-      <div className="grid grid-cols-[1.4fr_90px_1.3fr_1fr_auto] gap-3 px-3 py-1.5 text-[12px] text-muted">
+      <div className="grid grid-cols-[1.4fr_90px_1.3fr_1fr_auto] gap-3 px-3 py-1.5 text-[14px] text-muted">
         <span>Part</span><span className="text-right">Usable / needed</span><span>Stuck at</span><span>Owner · days</span><span>Severity</span>
       </div>
       {parts.map((p) => {
@@ -283,17 +283,17 @@ function Parts({ parts, so, month, fc }: { parts: Part[]; so: string; month: str
         return (
           <div key={p.row_id} className="grid grid-cols-[1.4fr_90px_1.3fr_1fr_auto] items-start gap-3 border-t border-hair px-3 py-2 text-[14px]">
             <span>{p.rm_name}
-              {(p.vendor || p.po_id) && <span className="block text-[12px] text-muted">{p.vendor ?? ""}{p.po_id ? ` · ${p.po_id}` : ""}</span>}
+              {(p.vendor || p.po_id) && <span className="block text-[14px] text-muted">{p.vendor ?? ""}{p.po_id ? ` · ${p.po_id}` : ""}</span>}
               {f && (
-                <Link to={`/orders/${so}?month=${month}&as_of=2026-12-15`} className="mt-0.5 inline-block rounded border border-hair bg-card px-1.5 text-[12px] text-ink hover:bg-neutral-soft">
+                <Link to={`/orders/${so}?month=${month}&as_of=2026-12-15`} className="mt-0.5 inline-block rounded border border-hair bg-card px-1.5 text-[14px] text-ink hover:bg-neutral-soft">
                   Our forecast: {Math.round(f.chance * 100)}% chance in stores by {shortDate(f.by)}
                   {f.decide_by && (f.decide_by < "2026-12-15" ? ` · was due ${shortDate(f.decide_by)}` : ` · decide by ${shortDate(f.decide_by)}`)}
                 </Link>
               )}
             </span>
             <span className="text-right tabular">{units(p.qty_usable)} / {units(p.qty_needed)}</span>
-            <span>{p.stage}<span className="block text-[12px] text-muted">{p.root_cause}</span></span>
-            <span>{p.owner}<span className="block text-[12px] text-muted">{p.days_in_stage} days in this stage</span></span>
+            <span>{p.stage}<span className="block text-[14px] text-muted">{p.root_cause}</span></span>
+            <span>{p.owner}<span className="block text-[14px] text-muted">{p.days_in_stage} days in this stage</span></span>
             <SevBadge s={p.severity} />
           </div>
         )

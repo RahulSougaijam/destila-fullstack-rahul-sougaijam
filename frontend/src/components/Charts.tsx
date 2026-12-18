@@ -30,12 +30,12 @@ export function RangeBar({ value, p10, p90, gapPts, gapLabel }: {
         )}
         {/* best guess */}
         <div className={`absolute top-[14px] h-[17px] w-[4px] -translate-x-1/2 rounded-sm ${b.fill}`} style={{ left: x(value) }} />
-        <div className={`absolute top-0 -translate-x-1/2 text-[13px] font-semibold tabular ${b.text}`} style={{ left: x(value) }}>{pct(value)}</div>
-        <div className="absolute top-[31px] -translate-x-full pr-1 text-[12px] text-muted tabular" style={{ left: x(p10) }}>{pct(p10)}</div>
-        <div className="absolute top-[31px] pl-1 text-[12px] text-muted tabular" style={{ left: x(p90) }}>{pct(p90)}</div>
+        <div className={`absolute top-0 -translate-x-1/2 text-[14px] font-semibold tabular ${b.text}`} style={{ left: x(value) }}>{pct(value)}</div>
+        <div className="absolute top-[31px] -translate-x-full pr-1 text-[14px] text-muted tabular" style={{ left: x(p10) }}>{pct(p10)}</div>
+        <div className="absolute top-[31px] pl-1 text-[14px] text-muted tabular" style={{ left: x(p90) }}>{pct(p90)}</div>
       </div>
-      <div className="mt-1 flex justify-between text-[12px] text-faint"><span>0%</span><span>50%</span><span>100%</span></div>
-      {gap && gapLabel && <div className="mt-1 text-[13px] text-muted">Dotted line: {gapLabel}</div>}
+      <div className="mt-1 flex justify-between text-[14px] text-faint"><span>0%</span><span>50%</span><span>100%</span></div>
+      {gap && gapLabel && <div className="mt-1 text-[14px] text-muted">Dotted line: {gapLabel}</div>}
     </div>
   )
 }
@@ -55,15 +55,15 @@ export function Trend({ points, height = 84 }: { points: TrendPoint[]; height?: 
     [...points].reverse().map((p) => `${X(p.as_of)},${Y(p.p10)}`).join(" ")
   const first = points[0], last = points[points.length - 1]
   return (
-    <svg viewBox={`0 0 ${W} ${H + 16}`} className="w-full" role="img"
+    <svg viewBox={`0 0 ${W} ${H + 19}`} className="w-full" role="img"
       aria-label={`Forecast went from ${pct(first.score_month)} on ${shortDate(first.as_of)} to ${pct(last.score_month)} on ${shortDate(last.as_of)}`}>
       <polygon points={area} fill="#ecebe7" />
       <polyline points={points.map((p) => `${X(p.as_of)},${Y(p.score_month)}`).join(" ")} fill="none" stroke="#2b2b2b" strokeWidth="1.6" />
       {points.map((p) => <circle key={p.as_of} cx={X(p.as_of)} cy={Y(p.score_month)} r={p.final ? 3.6 : 2.4} fill="#2b2b2b" />)}
-      <text x={X(first.as_of) - 6} y={Y(first.score_month) + 4} textAnchor="end" fontSize="12" fill="#555">{pct(first.score_month)}</text>
-      <text x={X(last.as_of) + 6} y={Y(last.score_month) + 4} fontSize="12" fontWeight="600" fill="#1a1a1a">{pct(last.score_month)}</text>
-      <text x={X(first.as_of)} y={H + 12} textAnchor="start" fontSize="11" fill="#777">{shortDate(first.as_of)}</text>
-      <text x={X(last.as_of)} y={H + 12} textAnchor="end" fontSize="11" fill="#777">{last.final ? "built" : shortDate(last.as_of)}</text>
+      <text x={X(first.as_of) - 6} y={Y(first.score_month) + 4} textAnchor="end" fontSize="15" fill="#3d3d3d">{pct(first.score_month)}</text>
+      <text x={X(last.as_of) + 6} y={Y(last.score_month) + 4} fontSize="15" fontWeight="600" fill="#1a1a1a">{pct(last.score_month)}</text>
+      <text x={X(first.as_of)} y={H + 16} textAnchor="start" fontSize="15" fill="#3d3d3d">{shortDate(first.as_of)}</text>
+      <text x={X(last.as_of)} y={H + 16} textAnchor="end" fontSize="15" fill="#3d3d3d">{last.final ? "built" : shortDate(last.as_of)}</text>
     </svg>
   )
 }
@@ -93,8 +93,8 @@ export function OrderTimeline({ r, domain }: { r: TimelineRow; domain: [number, 
         <rect x={X(a)} y={H / 2 - 4} width={Math.max(3, (z ? X(z) : W) - X(a))} height="8" rx="2"
           fill={asIs ? "#2b2b2b" : "none"} stroke="#2b2b2b" strokeWidth="1.2" strokeDasharray={z ? undefined : "3 2"} />
       )}
-      {!a && <text x={W - 2} y={H / 2 + 4} textAnchor="end" fontSize="11" fill="#555">later →</text>}
-      {r.last_plan_date && <line x1={X(r.last_plan_date)} x2={X(r.last_plan_date)} y1="4" y2={H - 4} stroke="#9a9995" strokeWidth="2" />}
+      {!a && <text x={W - 2} y={H / 2 + 4} textAnchor="end" fontSize="14" fill="#3d3d3d">later →</text>}
+      {r.last_plan_date && <line x1={X(r.last_plan_date)} x2={X(r.last_plan_date)} y1="4" y2={H - 4} stroke="#8a8a8a" strokeWidth="2" />}
       {r.due_date && <line x1={X(r.due_date)} x2={X(r.due_date)} y1="1" y2={H - 1} stroke="#1a1a1a" strokeWidth="2" />}
     </svg>
   )
@@ -107,11 +107,11 @@ export function TimelineAxis({ domain }: { domain: [number, number] }) {
   const d = new Date(lo); d.setDate(1); d.setMonth(d.getMonth() + (d.getTime() < lo ? 1 : 0))
   for (let m = new Date(d); m.getTime() <= hi; m.setMonth(m.getMonth() + 1)) if (m.getTime() >= lo) marks.push(m.getTime())
   return (
-    <svg viewBox={`0 0 ${W} 16`} width={W} height={16} className="block" aria-hidden="true">
+    <svg viewBox={`0 0 ${W} 20`} width={W} height={20} className="block" aria-hidden="true">
       {marks.map((m) => {
         const x = ((m - lo) / (hi - lo)) * W
-        return <g key={m}><line x1={x} x2={x} y1="10" y2="16" stroke="#bbb" />
-          <text x={x + 3} y="10" fontSize="11" fill="#777">1 {new Date(m).toLocaleString("en-GB", { month: "short" })}</text></g>
+        return <g key={m}><line x1={x} x2={x} y1="14" y2="20" stroke="#8a8a8a" />
+          <text x={x + 3} y="13" fontSize="14" fill="#3d3d3d">1 {new Date(m).toLocaleString("en-GB", { month: "short" })}</text></g>
       })}
     </svg>
   )

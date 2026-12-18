@@ -133,14 +133,14 @@ function DidItWork({ month }: { month: string }) {
               {r.orders_not_acted_on.orders < 5 ? ` Only ${r.orders_not_acted_on.orders} orders had nothing done, so that comparison is weak.` : ""}
             </p>
             <table className="mt-3 w-full border-collapse text-[15px]">
-              <thead><tr className="text-left text-[13px] text-muted">
+              <thead><tr className="text-left text-[14px] text-muted">
                 <th className="py-1.5 font-medium">Top actions then</th><th className="font-medium">What the data shows</th>
                 <th className="font-medium">Order</th><th className="text-right font-medium">Then → now</th><th className="pl-3 font-medium">Back on track?</th>
               </tr></thead>
               <tbody>
                 {r.items.slice(0, 10).map((i) => (
                   <tr key={i.key} className="border-t border-hair">
-                    <td className="py-2 pr-3">{i.action}<div className="text-[13px] text-muted">{i.owner}</div></td>
+                    <td className="py-2 pr-3">{i.action}<div className="text-[14px] text-muted">{i.owner}</div></td>
                     <td className="pr-3">{i.done_on ? <b className="font-semibold">{i.what_happened} {shortDate(i.done_on)}</b> : <span className="text-muted">{i.what_happened}</span>}</td>
                     <td className="whitespace-nowrap pr-2">{i.so_id ? <Link className="underline decoration-hair" to={`/orders/${i.so_id}?month=${month}&as_of=${asOf}`}>{i.so_id}</Link> : "–"}</td>
                     <td className="whitespace-nowrap text-right">{i.order_before != null && i.order_after != null && <><ScoreBadge share={i.order_before} /> → <ScoreBadge share={i.order_after} /></>}</td>
@@ -177,7 +177,7 @@ function DataGood() {
                 the number, and each is handled in a way you can see below. {s.not_sure > 0 ? <>{s.no_effect} were checked and don't change it, and for {s.not_sure} we're not sure yet.</> : <>The other {s.no_effect} were checked and don't change it.</>}{" "}
                 Nothing was fixed or dropped silently.
               </p>
-              <div className="mt-3 grid grid-cols-1 gap-x-6 text-[13px] text-muted md:grid-cols-2"><span>What is wrong</span><span className="hidden md:block">What we did</span></div>
+              <div className="mt-3 grid grid-cols-1 gap-x-6 text-[14px] text-muted md:grid-cols-2"><span>What is wrong</span><span className="hidden md:block">What we did</span></div>
               {affect.map((g) => <DataRow key={g.code} g={g} />)}
               {unsure.length > 0 && (
                 <>
@@ -205,7 +205,7 @@ function DataGood() {
 function DataRow({ g }: { g: DataGroup }) {
   return (
     <div className="grid grid-cols-1 gap-x-6 gap-y-1 border-t border-hair py-2.5 md:grid-cols-2">
-      <div className="text-[16px]">{g.what}{g.count > 1 && <span className="text-[13px] text-muted"> · {g.count} problems</span>}</div>
+      <div className="text-[16px]">{g.what}{g.count > 1 && <span className="text-[14px] text-muted"> · {g.count} problems</span>}</div>
       <div className="text-[16px]">{g.what_we_did}</div>
     </div>
   )

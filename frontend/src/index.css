@@ -9,8 +9,8 @@
   --color-canvas: #f7f7f5;
   --color-card: #ffffff;
   --color-ink: #1a1a1a;
-  --color-muted: #555555;
-  --color-faint: #8a8a8a;
+  --color-muted: #3d3d3d;   /* 10:1 on the canvas: reads on a projector */
+  --color-faint: #5c5c5c;   /* 6:1 on the canvas */
   --color-hair: #e4e3e0;
   --color-neutral-soft: #efeeeb;
 
@@ -40,4 +40,4 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .tabular { font-variant-numeric: tabular-nums; }
-.label { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; }
+.label { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; }
