@@ -1,14 +1,15 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { q, useApi, type ChaseResp, type ScoreResp } from "@/lib/api"
 import { BAND_CLASS, MONTH_NAME, band, money, pct } from "@/lib/format"
 import { buildSummary, when } from "@/lib/summary"
 import { Button } from "./ui/button"
-import { useScope } from "./common"
+import { Chevron, useScope } from "./common"
 
 /** The three answers, on top of every screen: how much will get built, why, what to chase first.
  *  Same API calls as the month view and chase list, so the numbers are identical everywhere. */
 export function AnswerBar() {
-  const { month, asOf } = useScope()
+  const { month, asOf, qs } = useScope()
   const s = useApi<ScoreResp>(q("/api/score", { month, as_of: asOf }))
   const c = useApi<ChaseResp>(q("/api/chase", { month, as_of: asOf, limit: 3 }))
   const [copied, setCopied] = useState(false)
@@ -51,8 +52,16 @@ export function AnswerBar() {
         <div className="label">{h.final ? "Month is over" : "Chase first (overall #1)"}</div>
         <div className="text-[17px]">
           {h.final ? "Nothing left to chase for this month"
-            : first ? <>{first.action.replace(/ \(.*\)$/, "")} · <span className="text-muted">{first.owner}, {when(first, asOf)}</span>
-                {first.gain_pts != null && <b className="font-semibold"> · +{first.gain_pts.toFixed(1)} points</b>}</>
+            : first ? (
+              // opens the order it is for (its actions and what-if); an action with no order opens the chase list
+              <Link to={first.so_id ? `/orders/${first.so_id}?${qs}` : `/chase?${qs}`} data-burst
+                title={first.so_id ? `Open ${first.so_id}: its actions and what-if` : "Open the chase list"}
+                className="group -mx-1.5 block rounded-md px-1.5 py-0.5 hover:bg-neutral-soft">
+                <span className="underline decoration-hair underline-offset-[3px] group-hover:decoration-current">{first.action.replace(/ \(.*\)$/, "")}</span>
+                {" "}· <span className="text-muted">{first.owner}, {when(first, asOf)}</span>
+                {first.gain_pts != null && <b className="font-semibold"> · +{first.gain_pts.toFixed(1)} points</b>}
+                {" "}<Chevron />
+              </Link>)
             : "–"}
         </div>
       </div>

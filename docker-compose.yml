@@ -43,5 +43,14 @@ services:
     ports:
       - "8080:80"
 
+  # Frontend type check + tests, one command:  docker compose run --rm web-test
+  # (a "test" profile, so `docker compose up` never starts it)
+  web-test:
+    build:
+      context: ./frontend
+      target: build
+    command: sh -c "npx tsc -b --force && npx vitest run"
+    profiles: ["test"]
+
 volumes:
   pgdata:

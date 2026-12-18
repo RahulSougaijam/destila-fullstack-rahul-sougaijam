@@ -35,13 +35,16 @@ def _db_available():
 pytestmark = pytest.mark.skipif(not _db_available(), reason="no Postgres at TEST_DATABASE_URL or no data pack")
 
 
-@pytest.fixture(scope="module")
-def db_url():
-    name = "destila_test"
+def _fresh_db(name: str) -> str:
     with psycopg.connect(ADMIN_URL, autocommit=True) as c:
         c.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
         c.execute(f"CREATE DATABASE {name}")
     return ADMIN_URL.rsplit("/", 1)[0] + f"/{name}"
+
+
+@pytest.fixture(scope="module")
+def db_url():
+    return _fresh_db("destila_test")
 
 
 def test_postgres_load_matches_csv_load(db_url):
@@ -70,19 +73,39 @@ def _get_ready(client, url, timeout=180):
     raise AssertionError(f"{url} still working after {timeout}s")
 
 
+def _wait_startup(client, timeout=300):
+    """Wait until every startup run is done (tests that check startup-wide state call this themselves)."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        r = client.get("/api/status")
+        if r.status_code == 200 and r.json()["state"] in ("ready", "error"):
+            return r.json()
+        time.sleep(0.5)
+    raise AssertionError(f"startup still running after {timeout}s")
+
+
 @pytest.fixture(scope="module")
 def client(db_url):
+    # The REAL startup list (all runs), not a shortcut: a finished-month run once crashed only at startup.
+    # No hold: every test can run on its own (or with -k); each one waits for the result it needs.
+    svc = Service(DATA, db_url, trend=[("2026-12-08", "2026-12")])   # one background trend date
+    with TestClient(create_app(svc)) as c:
+        yield c
+
+
+@pytest.fixture
+def held_client():
+    """Its own service and empty database, with calculation held, so "working it out" can be seen."""
     hold = threading.Event()
-    # The REAL startup list (all 8 runs), not a shortcut: a finished-month run once crashed only at startup.
-    svc = Service(DATA, db_url, hold=hold, trend=[("2026-12-08", "2026-12")])   # one background trend date
-    app = create_app(svc)
-    with TestClient(app) as c:
+    svc = Service(DATA, _fresh_db("destila_test_hold"), hold=hold, precompute=[("2026-12-15", "2026-12")], trend=[])
+    with TestClient(create_app(svc)) as c:
         c.hold = hold
         yield c
-    hold.set()
+        hold.set()
 
 
-def test_while_working_it_out_the_api_says_so_instead_of_failing(client):
+def test_while_working_it_out_the_api_says_so_instead_of_failing(held_client):
+    client = held_client
     # health answers at once, even during startup
     assert client.get("/api/health").json() == {"ok": True}
     # the calculation is held, so the result cannot be ready yet: friendly 202, not 4xx/5xx or empty
@@ -142,7 +165,7 @@ def test_drill_down_line_to_parts_to_sources(client):
 
 
 def test_startup_finishes_every_run_with_no_error(client):
-    st = client.get("/api/status").json()
+    st = _wait_startup(client)
     from app.service import PRECOMPUTE
     assert st["state"] == "ready" and st["error"] is None and st["done"] == st["total"] == len(PRECOMPUTE) == 9
 
@@ -198,7 +221,7 @@ def test_january_start_now_filter(client):
 
 
 def test_not_precomputed_date_says_what_it_is_working_out(client):
-    _get_ready(client, "/api/status")
+    _wait_startup(client)                             # otherwise the startup progress is shown, not this date
     r = client.get("/api/score?as_of=2026-12-03")
     if r.status_code == 202:                          # first ask: must not show the startup "8 of 8 ready" text
         p = r.json()["progress"]
@@ -238,6 +261,7 @@ def test_basket_what_if_recomputes_and_lists_orders_touched(client):
 
 
 def test_forecast_check_and_backtest_runs(client):
+    _wait_startup(client)                             # "December is not over" (400) needs the data loaded and runs done
     f = _get_ready(client, "/api/forecast-check?month=2026-11").json()
     assert f["forecast_as_of"] == "2026-11-01" and f["actual"] > f["predicted"]
     assert f["points_off"] == pytest.approx((f["actual"] - f["predicted"]) * 100)
