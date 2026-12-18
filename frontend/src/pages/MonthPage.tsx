@@ -19,18 +19,13 @@ export function MonthPage() {
         <div className="flex flex-col gap-6">
           <ScoreBlock s={s} />
           {s.headline.plan_status === "draft" && !s.headline.final && <StartNow />}
-          {!s.headline.final ? (
-            // flow chart left (60%); waterfall and the day calendar stacked on the right so the two sides balance.
-            // Narrow screens: waterfall first, then the flow chart, then the calendar.
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
-              <div className="order-2 min-w-0 lg:order-1"><FlowSection sel={flowSel.sel} onSelect={flowSel.onSelect} /></div>
-              <div className="contents lg:flex lg:flex-col lg:gap-6 lg:order-2">
-                <div className="order-1 min-w-0"><Causes s={s} /></div>
-                <div className="order-4 min-w-0"><Calendar final={s.headline.final} /></div>
-              </div>
-              <div className="order-3 min-w-0 lg:order-3 lg:col-span-2"><FlowAnswersCard sel={flowSel.sel} onSelect={flowSel.onSelect} /></div>
-            </div>
-          ) : <Calendar final={s.headline.final} />}
+          {/* waterfall and calendar side by side (stacked on narrow screens), then the flow chart full width */}
+          <div className={`grid grid-cols-1 gap-6 ${s.headline.final ? "" : "lg:grid-cols-2"}`}>
+            {!s.headline.final && <Causes s={s} />}
+            <Calendar final={s.headline.final} />
+          </div>
+          {!s.headline.final && <FlowSection sel={flowSel.sel} onSelect={flowSel.onSelect} />}
+          {!s.headline.final && <FlowAnswersCard sel={flowSel.sel} onSelect={flowSel.onSelect} />}
         </div>
       )}
     </Gate>
