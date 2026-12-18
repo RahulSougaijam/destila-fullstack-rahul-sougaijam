@@ -12,17 +12,25 @@ import { BAND_CLASS, MONTH_NAME, band, dayLabel, money, pct, pct1, points, short
 export function MonthPage() {
   const { month, asOf } = useScope()
   const score = useApi<ScoreResp>(q("/api/score", { month, as_of: asOf }))
+  const flowSel = useFlowSel()
   return (
     <Gate s={score}>
       {(s) => (
         <div className="flex flex-col gap-6">
           <ScoreBlock s={s} />
           {s.headline.plan_status === "draft" && !s.headline.final && <StartNow />}
-          {!s.headline.final && <FlowSection />}
-          <div className={`grid grid-cols-1 gap-6 ${s.headline.final ? "" : "lg:grid-cols-2"}`}>
-            {!s.headline.final && <Causes s={s} />}
-            <Calendar final={s.headline.final} />
-          </div>
+          {!s.headline.final ? (
+            // flow chart left (60%); waterfall and the day calendar stacked on the right so the two sides balance.
+            // Narrow screens: waterfall first, then the flow chart, then the calendar.
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
+              <div className="order-2 min-w-0 lg:order-1"><FlowSection sel={flowSel.sel} onSelect={flowSel.onSelect} /></div>
+              <div className="contents lg:flex lg:flex-col lg:gap-6 lg:order-2">
+                <div className="order-1 min-w-0"><Causes s={s} /></div>
+                <div className="order-4 min-w-0"><Calendar final={s.headline.final} /></div>
+              </div>
+              <div className="order-3 min-w-0 lg:order-3 lg:col-span-2"><FlowAnswersCard sel={flowSel.sel} onSelect={flowSel.onSelect} /></div>
+            </div>
+          ) : <Calendar final={s.headline.final} />}
         </div>
       )}
     </Gate>
@@ -281,13 +289,34 @@ function ActionList({ items }: { items: ChaseItem[] }) {
 }
 
 // ------------------------------------------------------------------ flow + its three answers
-function FlowSection() {
-  const { month, asOf } = useScope()
-  const flow = useApi<FlowResp>(q("/api/flow", { month, as_of: asOf }))
-  const chase = useApi<ChaseResp>(q("/api/chase", { month, as_of: asOf, limit: 500 }))
+/** Which supplier or customer the flow chart is showing; shared by the chart and its answers below. */
+function useFlowSel() {
   const [sel, setSel] = useState<FlowSel | null>(null)
   // click the same node again, or the plant, to return to the resting state
   const onSelect = useCallback((s: FlowSel) => setSel((cur) => (s.kind === "plant" || (cur?.kind === s.kind && cur.name === s.name) ? null : s)), [])
+  return { sel, onSelect }
+}
+
+/** The answers for what the flow chart is showing (how much it holds back, which orders, what to do). */
+function FlowAnswersCard({ sel, onSelect }: { sel: FlowSel | null; onSelect: (s: FlowSel) => void }) {
+  const { month, asOf } = useScope()
+  const flow = useApi<FlowResp>(q("/api/flow", { month, as_of: asOf }))
+  const chase = useApi<ChaseResp>(q("/api/chase", { month, as_of: asOf, limit: 500 }))
+  if (flow.status !== "ok" || !flow.data.suppliers.length) return null
+  const f = flow.data
+  const current = sel ?? { kind: "supplier" as const, name: f.suppliers[0].name }
+  return (
+    <Card className="bg-card/50">
+      <CardContent className="pt-5">
+        <FlowAnswers f={f} sel={current} chase={chase.status === "ok" ? chase.data.items : []} onSelect={onSelect} />
+      </CardContent>
+    </Card>
+  )
+}
+
+function FlowSection({ sel, onSelect }: { sel: FlowSel | null; onSelect: (s: FlowSel) => void }) {
+  const { month, asOf } = useScope()
+  const flow = useApi<FlowResp>(q("/api/flow", { month, as_of: asOf }))
   return (
     <Card className="bg-card/50">
       <CardHeader>
@@ -319,7 +348,6 @@ function FlowSection() {
                   {f.single_points.length > 5 && <span className="text-muted"> · and {f.single_points.length - 5} more suppliers on a quarter or more of orders (see Chase list)</span>}
                 </div>
               )}
-              <FlowAnswers f={f} sel={current} chase={chase.status === "ok" ? chase.data.items : []} onSelect={onSelect} />
             </>
           )
         }}</Gate>

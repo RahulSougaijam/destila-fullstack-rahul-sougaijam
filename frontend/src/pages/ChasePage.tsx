@@ -164,7 +164,10 @@ function BestSet({ monthName, onTick }: { monthName: string; onTick: (keys: stri
         <SectionTitle right={!asked ? (
           <button data-burst onClick={() => setAsked(true)} className="rounded-md border border-ink bg-ink px-3 py-1.5 text-[16px] text-white hover:opacity-90">
             Pick the best 5 together
-          </button>) : undefined}>
+          </button>) : (
+          <button onClick={() => setAsked(false)} className="rounded-md border border-hair bg-card px-3 py-1 text-[15px] hover:bg-neutral-soft">
+            Hide
+          </button>)}>
           Fewest actions, biggest gain for {monthName}
         </SectionTitle>
       </CardHeader>
@@ -176,7 +179,8 @@ function BestSet({ monthName, onTick }: { monthName: string; onTick: (keys: stri
             <>
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
                 <span className="text-[30px] font-semibold tabular">{pct(b.base)} → {pct(b.after)}</span>
-                <span className="text-[18px]">if these {b.actions.length} are done <b className="font-semibold">(+{b.gain_pts.toFixed(1)} points together</b>; {b.alone_sum_pts.toFixed(1)} if their single gains were simply added)</span>
+                <span className="text-[18px]">if these {b.actions.length} are done <b className="font-semibold">(+{b.gain_pts.toFixed(1)} points together</b>
+                  {b.alone_sum_pts.toFixed(1) !== b.gain_pts.toFixed(1) ? `; ${b.alone_sum_pts.toFixed(1)} if their single gains were simply added` : ""})</span>
               </div>
               <ol className="mt-3 flex flex-col gap-1.5 text-[16px]">
                 {b.actions.map((x, i) => (

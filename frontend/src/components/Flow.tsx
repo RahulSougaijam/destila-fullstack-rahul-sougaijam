@@ -54,7 +54,10 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
     window.addEventListener("resize", onResize)
 
     const layout = (): Node[] => {
-      const x = [24, W * 0.34, W * 0.6, W - 24]
+      // Keep every label clear of its neighbours on narrower panels: supplier names (left-aligned, up to 150px)
+      // end before the centred part labels start, and the plant sits past the part labels.
+      const x1 = Math.max(W * 0.34, 24 + 150 + 12 + 75)
+      const x = [24, x1, Math.max(W * 0.6, x1 + 75 + 70), W - 24]
       const ySup = (i: number) => 34 + i * ((height - 96) / Math.max(1, data.suppliers.length - 1 || 1))
       const yCus = (i: number) => 34 + i * ((height - 96) / Math.max(1, data.customers.length - 1 || 1))
       const n: Node[] = []
