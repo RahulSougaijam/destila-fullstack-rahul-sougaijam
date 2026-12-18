@@ -139,13 +139,50 @@ Keep only if (1) is closer and (2) holds. One run, no tuning. Script: `python -m
 
 **Not covered:** POs waiting longer than any approval on record (e.g. PO-4785, 73 days) are still counted as never approved. The same idea could apply to approvals; it has not been tested, so it was not added.
 
+## The in-month underprediction: diagnosis (October first, engine not changed)
+
+**Question.** In November, lines predicted 30-50% built in the month were 50-80% built. Is that stock moving between orders, the remaining caution on old POs, POs awaiting approval counted as never approved, or something else? Diagnosis only, about an hour, no engine change. Script: `python -m scripts.diagnose_midband 2026-10-05 2026-10` (October first, so the finding is not tuned on November).
+
+**How.** For every scored line, the script re-plays the engine's own month pass and records which part limited the line. For that (order, part) it compares what we expected to be usable by month end with what really happened in the month:
+- quality-passed deliveries on the order's own POs, split by the kind of source that delivered them;
+- parts the order's builds actually used.
+
+Builds that used more than the order's own stock plus deliveries would mean stock came from another order.
+
+| Check | October (as of 5 Oct) | November (as of 1 Nov, reported only) |
+|---|---|---|
+| Lines predicted 30-50%: predicted vs built | 36.5% vs **18.5%** (8 lines, Rs 1.05 cr): *over*-predicted | 37.9% vs **61.2%** (35 lines, Rs 2.74 cr): under-predicted |
+| What drove the November 30-50% gap | | **3 POs** (SO-144 cartons, SO-134 touch panels, SO-128 glass) = 98% of it; each fed 2-7 lines. Most were judged on the lane average (83%) |
+| Lines predicted 0-10%: predicted vs built | 0.3% vs **22.5%** (Rs 6.03 cr, 63 lines) | 3.3% vs **20.6%** (Rs 4.75 cr, 58 lines) |
+| ...of that gap: no PO on the as-of date, new PO raised and delivered in the month | **Rs 0.77 cr (57%)** | **Rs 0.62 cr (67%)** |
+| ...POs awaiting approval counted as never approved | Rs 0.51 cr (38%); 10 of 22 approvals were counted as never (waits 45-70 days) | 0 (8 counted as never; none delivered in time) |
+| ...old POs (older than any record) | Rs 0.08 cr (6%) | 0 |
+| ...PO judged on the lane average | 0 | Rs 0.27 cr (30%) |
+| Stock moving between orders: (order, part) pairs whose builds used more than their own stock + deliveries | **0** | **0** |
+
+**What it shows.**
+- **Stock moving between orders is ruled out.** In neither month did any order build with more of a part than its own stock and its own deliveries.
+- **The 30-50% band is not a stable bias.** October goes the other way (over-predicted). November's gap is three POs that each feed several lines, so 35 lines are really about 3 independent events. This is the same "lane-judged POs arrived" effect that the October check above already failed to confirm.
+- **Old-PO caution is now minor.** It explains Rs 0.08 cr in October and nothing in November.
+- **Approvals counted as never: a real but one-month effect.** It explains 38% of October's low-band gap and nothing in November.
+- **The stable pattern is in the 0-10% band, in both months.** Needs with no PO on the as-of date got a PO and a delivery within the month: Rs 0.77 cr (October) and Rs 0.62 cr (November). New POs raised during each month reached stores in a median of 10-11 days (range 2-26). So the slow part is not supplier time. It is our learned "time until a PO is raised" (P18), which says a need still uncovered close to its build date is rarely raised in time. In reality these needs were raised fast and delivered.
+
+**Most likely cause.** The month total is mainly pulled down by **P18 being too slow for urgent needs**: the gap needs with no PO on the as-of date. The 30-50% band in November is mostly a few lumpy POs, not a model bias. Second: **approvals past every record are counted as never** (October).
+
+**What we would change, with another month to test on** (both October and November have now been looked at, so neither can test a fix honestly):
+1. **P18, urgent needs:** learn the raise delay separately for needs that are already uncovered within ~30 days of their build date, from history before the as-of date only. Those needs appear to be expedited, and the current single delay curve mixes them with routine POs raised about 68 days ahead.
+2. **Approvals past every record:** apply the P19 idea to approvals. Of approval waits that were already longer than any recorded approval, how long until they were approved? Learned before the as-of date, instead of "never".
+3. **Read calibration bands with the number of distinct POs behind them.** A band driven by 3 POs should not be read as a 35-line result.
+
+Decide all three and their pass/fail rule before the run. Then test once on the first complete month not yet looked at (January 2027, once its builds are in), with the same guard as run 3: the on-time measure must not get worse by more than 0.5 points of calibration error.
+
 ## What it taught me
 
 1. **Both dates agree on one thing:** "zero" is the better model of **built by planned date** (1 Nov error -0.4 points, 1 Dec +0.2). "Raise today" overpredicts the planned-date measure by about 3 points on both dates.
 2. **"Zero" clearly underpredicts built within the month** (-12 points, and the actual falls outside its own likely range). Lines it rated 0-10% ready were actually 16% built. The needs with no PO on 1 Nov did get POs during November, and some arrived before month end.
 3. **Read together:** missing POs do get raised, but **not on the day we score**. "Raise today" is right that they eventually help the month total, and wrong about their timing, so it is too optimistic for early planned dates. The missing parameter is **how long a missing PO takes to be raised**, which is in the data: PO creation dates vs. when the plan needed the part.
 4. **Execution and capacity (assumption A2):** no option overpredicts the month total, so there is no sign that production capacity limits are being missed. The month end is slightly overpredicted (27-28 Nov: 33% / 22% predicted vs 21% / 11% actual). That is small and in the direction capacity would cause, so I am keeping an eye on it, not modelling it.
-5. **The middle bands are underpredicted** (lines predicted 30-50% ready were 50-80% built) under every option. **Not investigated yet** (no time). It may be the same cause as the old-PO finding in run 2, or stock moving between orders (assumption A1).
+5. **The middle bands are underpredicted** in November (lines predicted 30-50% ready were 50-80% built) under every option. Investigated afterwards (section above): not stock moving between orders. It is mostly three POs and does not repeat in October. The stable cause of the in-month gap is needs with no PO that were raised and delivered faster than P18 allows.
 
 ## What changed because of it
 
