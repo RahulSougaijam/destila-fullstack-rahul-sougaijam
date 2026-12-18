@@ -213,7 +213,7 @@ class Service:
             return {**self.progress(), "working_on": {"as_of": as_of, "month": month}}
         d = pd.Timestamp(as_of)
         detail = (f"Working out {MONTH_NAME.get(month, month)} as of {d.day} {d.strftime('%b')}"
-                  f"{also or ''}. This takes about 10–20 seconds the first time; after that it is instant.")
+                  f"{also or ''}…")
         return {"state": "computing", "detail": detail, "done": None, "total": None, "error": None,
                 "working_on": {"as_of": as_of, "month": month}}
 

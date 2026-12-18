@@ -82,7 +82,7 @@ Reliability, built within month (value-weighted; predicted vs actual share built
 | Need with no PO (learned delay) | Rs 2.98 cr | 21% got a new PO that delivered |
 | PO awaiting approval | Rs 0.52 cr | 7-42% |
 
-The biggest miss is **old open POs judged on the lane average**: the model gave them a low chance, but two-thirds arrived. The likely cause is that the lane curve, conditioned on age, is too pessimistic: censored partial lines and slow suppliers pull it down. **This is the next thing to fix.** It was found by looking at November's outcome, so fixing it needs a month I have not looked at to test honestly.
+The biggest miss is **old open POs judged on the lane average**: the model gave them a low chance, but two-thirds arrived. The likely cause is that the lane curve, conditioned on age, is too pessimistic: censored partial lines and slow suppliers pull it down. **This is the next thing to fix.** (Superseded: the October check below did not support this, so the engine was not changed for it.) It was found by looking at November's outcome, so fixing it needs a month I have not looked at to test honestly.
 
 
 ## October check of the old-PO finding (done before any engine change)
@@ -148,7 +148,8 @@ Keep only if (1) is closer and (2) holds. One run, no tuning. Script: `python -m
 ## What changed because of it
 
 1. **New parameter: time from need to PO raised** (`learned_delay`, P18), learned only from data before the as-of date. It replaced "0%" as the treatment of missing POs. **Why:** run 1 showed that neither "never" nor "raised today" matched both dates. The learned delay matches "built by planned date" on both dates, and it is grounded in history rather than an assumption. December as of 15 Dec moved from 37.6% to **37.7%** in month and 25.7% to **25.8%** on time, which is within noise. It barely moves the score because history says late POs rarely arrive in time.
-2. **Not changed:** the in-month underprediction (-11.5 points). Its cause was found (old POs judged on the lane average, run 2 diagnosis) but not fixed. Fixing it with November's answer in view would be tuning on the test.
+2. **Not changed:** the in-month underprediction (-11.5 points). The run 2 diagnosis pointed at old POs judged on the lane average, but the October check (above) did not support that, so the lane curve was left as it is.
+3. **New parameter: POs older than every recorded lead time** (P19), tested once on the 1 Dec run (run 3) and **kept**: for the PO lines it affects, the gap to what actually arrived went from 32 to 12.6 points, and the on-time measure stayed inside the agreed guard.
 
 Changes made **before** the back-test (from the engine self-review, not tuned on the result):
 - lead time redefined as first delivery + balance (dropped "fully received");

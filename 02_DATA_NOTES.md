@@ -1,7 +1,7 @@
 # Data notes
 
 Every row of every table was profiled with code (shape, nulls, duplicates, orphan keys, date order, cross-table reconciliation).
-Rule: **nothing is dropped or fixed silently.** Every issue below produces a flag in the engine (`loader.py`, or `run.py` for issues that depend on the as-of date) that the app shows on its "Data issues" screen. Flag codes are given in brackets.
+Rule: **nothing is dropped or fixed silently.** Every issue below produces a flag in the engine (`loader.py`, or `run.py` for issues that depend on the as-of date) that the app shows under "Is the data good enough?" on the "Can we trust this?" page. Flag codes are given in brackets.
 
 | # | Problem | Where (file, example) | What I did |
 |---|---|---|---|
