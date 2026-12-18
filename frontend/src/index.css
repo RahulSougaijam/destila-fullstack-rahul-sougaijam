@@ -41,3 +41,14 @@ body {
 }
 .tabular { font-variant-numeric: tabular-nums; }
 .label { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); font-weight: 500; }
+
+/* Anything you can click looks clickable: pointer cursor (Tailwind's reset gives buttons the arrow),
+   visible underlines on links, a darker underline on hover, and a clear ring for keyboard focus. */
+button:not(:disabled), [role="button"], a[href], summary, select, input[type="checkbox"]:not(:disabled), input[type="date"] { cursor: pointer; }
+a[href].underline { text-decoration-color: #8a8a8a; text-underline-offset: 3px; }
+a[href].underline:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 4px; }
+/* chevron at the end of a row that opens something; turns when the row is open */
+.chev { display: inline-block; color: var(--color-muted); font-size: 18px; line-height: 1; transition: transform .15s, color .15s; }
+.chev-open { transform: rotate(90deg); }
+:is(button, a, tr, [role="button"]):hover > .chev, :is(button, a, tr, [role="button"]):hover .chev { color: var(--color-ink); }

@@ -1,10 +1,11 @@
 import { useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { useParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
-import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
+import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { WhatIfPanel, type DateChange } from "@/components/WhatIf"
-import { ActionSummary } from "@/components/ActionWhy"
+import { ActionSummary, pointsText } from "@/components/ActionWhy"
+import { DetailBar, recallList } from "@/components/Navigation"
 import { readyText } from "./OrdersPage"
 import { q, useApi } from "@/lib/api"
 import { MONTH_NAME, money, pct, shortDate, units } from "@/lib/format"
@@ -48,13 +49,27 @@ export function OrderPage() {
   const { soId = "" } = useParams()
   const { month, asOf, qs } = useScope()
   const d = useApi<OrderResp>(q(`/api/orders/${soId}`, { month, as_of: asOf }))
+  // the Orders list as it was last shown (its filters and scroll), if it is for this month and date
+  const mem = recallList("orders")
+  const memSp = new URLSearchParams(mem?.search ?? "")
+  const sameScope = !!mem && memSp.get("month") === month && memSp.get("as_of") === asOf
+  const customer = sameScope ? memSp.get("customer") : null
+  const day = sameScope ? memSp.get("day") : null
+  const listed = useApi<{ orders: { key: string }[] }>(q("/api/orders", { month, as_of: asOf, customer, day }))
+  const inList = listed.status === "ok" && listed.data.orders.some((o) => o.key === soId)
+  // an order outside those filters (opened from elsewhere) steps through the whole list instead
+  const whole = useApi<{ orders: { key: string }[] }>(listed.status === "ok" && !inList && (customer || day) ? q("/api/orders", { month, as_of: asOf }) : null)
+  const ids = inList && listed.status === "ok" ? listed.data.orders.map((o) => o.key)
+    : whole.status === "ok" ? whole.data.orders.map((o) => o.key)
+    : listed.status === "ok" ? listed.data.orders.map((o) => o.key) : null
+  const backTo = sameScope && inList ? `/orders${mem!.search}` : `/orders?${qs}`
+  const restoreY = sameScope && inList ? mem!.y : 0
   const [open, setOpen] = useState<string | null>(null)
   const [act, setAct] = useState<string | null>(null)
   return (
     <div className="flex flex-col gap-6">
-      <div className="text-[15px] text-muted">
-        <Link className="underline" to={`/?${qs}`}>{MONTH_NAME[month]}</Link> › <Link className="underline" to={`/orders?${qs}`}>Orders</Link> › {soId}
-      </div>
+      <DetailBar backLabel={`${MONTH_NAME[month] ?? month} orders`} backTo={backTo} restoreY={restoreY} current={soId}
+        ids={ids} hrefFor={(id) => `/orders/${id}?${qs}`} noun="order" />
       <Gate s={d}>{(o) => {
         const top = o.lines.filter((l) => l.remaining > 0 && l.score_month < 0.995).sort((a, b) => b.planned_value - b.exp_value_month - (a.planned_value - a.exp_value_month))[0]
         const rt = o.dates ? readyText(o.dates) : null
@@ -66,7 +81,7 @@ export function OrderPage() {
                   <div className="label">{soId} · {o.order.customer}</div>
                   <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-1">
                     <ScoreBadge share={o.order.score_month} className="px-3 py-1 text-[30px]" />
-                    <span className="pb-1 text-[18px]">will get built in {MONTH_NAME[month]} · <b className="font-semibold">{money("order", o.order.value_at_risk)}</b> at risk of {money("order", o.order.planned_value)}</span>
+                    <span className="pb-1 text-[18px]">will get built in {MONTH_NAME[month]} · <b className="font-semibold">{money("order", o.order.value_at_risk)}</b> at risk of its {money("order", o.order.planned_value)} {MONTH_NAME[month]} plan</span>
                   </div>
                   <p className="mt-3 text-[18px]"><b className="font-semibold">Why:</b> {top ? lineWhy(top) : "Nothing is held back."}</p>
                 </div>
@@ -75,7 +90,7 @@ export function OrderPage() {
                     <>
                       <div>Customer due date: <b className="font-semibold">{shortDate(o.dates.due_date)}</b> · last planned build {shortDate(o.dates.last_plan_date)}</div>
                       {rt && <div className="mt-1">Ready to build everything: <b className="font-semibold">{rt.main}</b>{rt.sub && <div className="text-[15px] text-muted">{rt.sub}</div>}</div>}
-                      <div className="mt-1 text-[14px] text-muted">Likely = half of simulated futures, safe = 8 in 10. Cautious; no line capacity limit.</div>
+                      {(o.dates.ready_p50 || o.dates.act_p50) && <div className="mt-1 text-[14px] text-muted">Likely = half of simulated futures, safe = 8 in 10. Cautious; no line capacity limit.</div>}
                     </>
                   )}
                 </div>
@@ -89,7 +104,7 @@ export function OrderPage() {
                   {o.actions.slice(0, 6).map((a) => (
                     <div key={a.key} className="grid grid-cols-[1fr_auto_auto] items-start gap-4 border-t border-hair py-2.5">
                       <ActionSummary i={a} />
-                      <div className="text-right text-[18px] font-semibold">{a.gain_pts != null ? `+${a.gain_pts.toFixed(1)} pts` : "–"}</div>
+                      <div className={`text-right tabular ${a.gain_pts != null && a.gain_pts >= 0.05 ? "text-[18px] font-semibold" : "text-[16px] text-muted"}`}>{pointsText(a)}</div>
                       {a.kind !== "bom" ? <button className="rounded-md border border-hair px-3 py-1.5 text-[15px] hover:bg-neutral-soft" onClick={() => setAct(act === a.key ? null : a.key)}>{act === a.key ? "Close" : "What if"}</button> : <span />}
                     </div>
                   ))}
@@ -104,12 +119,14 @@ export function OrderPage() {
                 {o.lines.map((l) => (
                   <div key={l.plan_line_id} className="border-t border-hair">
                     <button onClick={() => setOpen(open === l.plan_line_id ? null : l.plan_line_id)}
-                      className="grid w-full grid-cols-[90px_1fr_90px_90px_70px] items-center gap-3 py-2.5 text-left text-[16px] hover:bg-neutral-soft">
+                      aria-expanded={open === l.plan_line_id}
+                      className="grid w-full grid-cols-[90px_1fr_90px_90px_70px_16px] items-center gap-3 py-2.5 text-left text-[16px] hover:bg-neutral-soft">
                       <span>{shortDate(l.build_date)}</span>
                       <span>{l.fg_name}<div className="text-[15px] text-muted">{lineWhy(l)}</div></span>
                       <span className="text-right tabular">{units(l.planned_qty)} units</span>
-                      <span className="text-right tabular">{money("line", l.planned_value)}</span>
+                      <span className="text-right tabular">{money("line", l.planned_value)}<div className="text-[14px] text-muted">planned</div></span>
                       <span className="text-right"><ScoreBadge share={l.score_month} /></span>
+                      <Chevron open={open === l.plan_line_id} />
                     </button>
                     {open === l.plan_line_id && <Parts line={l} soId={soId} />}
                   </div>
@@ -145,6 +162,7 @@ function DateWhatIf({ base, label }: { base: Omit<DateChange, "usable_on" | "lab
 }
 
 function Parts({ line, soId }: { line: Line; soId: string }) {
+  const { month } = useScope()
   const [ask, setAsk] = useState<string | null>(null)
   const short = line.parts.filter((p) => p.short)
   const ok = line.parts.length - short.length
@@ -164,7 +182,7 @@ function Parts({ line, soId }: { line: Line; soId: string }) {
             <div key={s.sid} className="mt-1 grid grid-cols-[1fr_auto] gap-4 text-[15px]">
               <div>
                 {sourceWhy(s)[0].toUpperCase() + sourceWhy(s).slice(1)} · owner <b className="font-semibold">{s.owner}</b>
-                {s.supplier && <div className="text-muted">Supplier {s.supplier.vendor_name}: holds back {money("supplier", s.supplier.holds_back)} across {s.supplier.orders} orders · {pct(s.supplier.share_arriving_in_time)} of what is due arrives this month</div>}
+                {s.supplier && <div className="text-muted">Supplier {s.supplier.vendor_name}: holds back {money("supplier", s.supplier.holds_back)} of {MONTH_NAME[month]}'s plan across {s.supplier.orders} orders · {pct(s.supplier.share_arriving_in_time)} of what is due arrives this month</div>}
               </div>
               <div className="text-right"><div>{pct(s.p_by_month_end)} chance by month end</div>
                 <div className="text-muted">{s.likely_usable_date ? `likely in stores ${shortDate(s.likely_usable_date)}` : "not likely this month"}</div>

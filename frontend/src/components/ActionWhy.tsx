@@ -42,6 +42,13 @@ export function ActionSummary({ i, nOrders, size = 16 }: { i: ActionLike; nOrder
   )
 }
 
+/** Points in plain words: "+0.8 pts", "small gain" (under 0.05), or why there is no number (never a bare "–"). */
+export function pointsText(i: Pick<ActionLike, "gain_pts" | "kind">): string {
+  if (i.gain_pts == null) return i.kind === "bom" ? "no points alone" : "not worked out"
+  if (i.gain_pts < 0.05) return "small gain"
+  return `+${i.gain_pts.toFixed(1)} pts`
+}
+
 export function WhyButton({ open, onClick }: { open: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-expanded={open} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick() }}

@@ -4,6 +4,11 @@ import { BAND_CLASS, BAND_TEXT, type Band } from "@/lib/format"
 import type { ApiState } from "@/lib/api"
 
 /** Tiny legend: shown next to anything coloured, so nobody has to guess. */
+/** "›" at the end of a clickable row; turns down when the row is open. */
+export function Chevron({ open = false }: { open?: boolean }) {
+  return <span aria-hidden="true" className={`chev ${open ? "chev-open" : ""}`}>›</span>
+}
+
 export function Legend({ className = "", past = false }: { className?: string; past?: boolean }) {
   return (
     <div className={`flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-muted ${className}`}>

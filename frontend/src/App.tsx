@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { AnswerBar } from "@/components/AnswerBar"
+import { ScrollManager } from "@/components/Navigation"
 import { useScope } from "@/components/common"
 import { DotField, DotLayer } from "@/components/Dots"
 import { MONTH_NAME } from "@/lib/format"
@@ -61,6 +62,7 @@ export default function App() {
   const onInbox = useLocation().pathname === "/inbox"     // the inbox has its own scope; the plan score is not shown beside it
   return (
     <div className="min-h-full">
+      <ScrollManager />
       <DotField />
       <Header />
       <main className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-6">

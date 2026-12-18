@@ -116,7 +116,7 @@ function DidItWork({ month }: { month: string }) {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <div className="text-[34px] font-semibold leading-none tabular">{r.done} <span className="text-[18px] font-normal text-muted">of {r.actions}</span></div>
-                <div className="text-[15px] text-muted">actions done {r.final ? `by the end of ${name}` : `before ${shortDate(r.as_of)}`}, seen in the data ({money("month", r.value_done)} of {money("month", r.value_total)} held back)</div>
+                <div className="text-[15px] text-muted">actions done {r.final ? `by the end of ${name}` : `before ${shortDate(r.as_of)}`}, seen in the data ({money("month", r.value_done)} of the {money("month", r.value_total)} that list held back on {shortDate(r.from)}; today's ₹ at risk differs because it is a later date)</div>
               </div>
               <div>
                 <div className="text-[34px] font-semibold leading-none tabular">{fmt(r.orders_acted_on.avg_change_pts)}</div>

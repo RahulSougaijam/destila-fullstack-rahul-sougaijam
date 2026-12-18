@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
-import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
+import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/common"
+import { useRememberList } from "@/components/Navigation"
 import { OrderTimeline, TimelineAxis, daysLate, timelineDomain } from "@/components/Charts"
 import { WhyButton } from "@/components/ActionWhy"
 import { q, useApi, type Rollup, type ScoreResp } from "@/lib/api"
@@ -12,7 +13,7 @@ import { MONTH_NAME, dayLabel, money, pct, shortDate } from "@/lib/format"
 export function readyText(r: Pick<Rollup, "ready_p50" | "ready_p80" | "act_p50" | "act_p80">): { main: string; sub?: string } {
   if (r.ready_p50) return { main: `Likely ${shortDate(r.ready_p50)}`, sub: r.ready_p80 ? `safe ${shortDate(r.ready_p80)}` : "safe date later than the data shows" }
   if (r.act_p50) return { main: "Needs a PO raised or approved first", sub: `if done today: likely ${shortDate(r.act_p50)}${r.act_p80 ? `, safe ${shortDate(r.act_p80)}` : ""}` }
-  return { main: "Later than the data can show", sub: "even if every PO is raised and approved today" }
+  return { main: "No ready date yet", sub: "some parts have nothing on order that covers them, even if every PO is approved today" }
 }
 
 /** Every order of the month in one plain list (all 30 for December), filterable by customer or day. */
@@ -22,7 +23,7 @@ export function readyLine(r: Pick<Rollup, "ready_p50" | "ready_p80" | "act_p50" 
   const tail = late != null ? ` · ${late} day${late === 1 ? "" : "s"} late` : r.due_date && (r.ready_p50 ?? r.act_p50) ? " · on time" : ""
   if (r.ready_p50) return { text: `Ready about ${shortDate(r.ready_p50)}${tail}`, late }
   if (r.act_p50) return { text: `Ready about ${shortDate(r.act_p50)} once POs are raised${tail}`, late }
-  return { text: "Later than the data can show", late: null }
+  return { text: "No ready date yet", late: null }
 }
 
 /** The plain line, and behind "Why" the timeline and the dates that make it up. */
@@ -57,6 +58,8 @@ function ReadyCell({ r, dom }: { r: Rollup; dom: [number, number] }) {
 export function OrdersPage() {
   const { month, asOf, qs } = useScope()
   const [sp, setSp] = useSearchParams()
+  const nav = useNavigate()
+  useRememberList("orders")                    // order pages go back here, same filters and scroll, and step through this list
   const customer = sp.get("customer")
   const day = sp.get("day")
   const score = useApi<ScoreResp>(q("/api/score", { month, as_of: asOf }))
@@ -72,7 +75,7 @@ export function OrdersPage() {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <CardHeader><SectionTitle>Customers · {MONTH_NAME[month]}</SectionTitle></CardHeader>
+        <CardHeader><SectionTitle>Customers · ₹ {final ? "not built" : "at risk"} in {MONTH_NAME[month]}'s plan</SectionTitle></CardHeader>
         <CardContent className="pt-0">
           <Gate s={customers}>{(c) => (
             <div className="flex flex-wrap gap-2">
@@ -108,15 +111,17 @@ export function OrdersPage() {
                     <tr className="text-left text-[14px] text-muted">
                       <th className="py-2 font-medium">Order</th><th className="font-medium">Customer</th>
                       <th className="text-right font-medium">{final ? "Was built" : "Will get built"}</th>
-                      <th className="text-right font-medium">Planned</th>
-                      <th className="text-right font-medium">{final ? "Not built" : "At risk"}</th>
+                      <th className="text-right font-medium">Planned in {MONTH_NAME[month]}</th>
+                      <th className="text-right font-medium">{final ? "Not built" : "At risk"} in {MONTH_NAME[month]}</th>
                       {!final && <th className="pl-6 font-medium">When it can be ready</th>}
+                      <th aria-hidden="true" />
                     </tr>
                   </thead>
                   <tbody>
                     {o.orders.map((r) => {
                       return (
-                        <tr key={r.key} className="border-t border-hair hover:bg-neutral-soft">
+                        <tr key={r.key} className="cursor-pointer border-t border-hair hover:bg-neutral-soft" title={`Open ${r.key}`}
+                          onClick={(e) => { if (!(e.target as Element).closest("button, a")) nav(`/orders/${r.key}?${qs}`) }}>
                           <td className="py-2.5 font-medium"><Link className="underline decoration-hair" to={`/orders/${r.key}?${qs}`}>{r.key}</Link></td>
                           <td>{r.customer}</td>
                           <td className="text-right"><ScoreBadge share={r.score_month} /></td>
@@ -127,6 +132,7 @@ export function OrdersPage() {
                               <ReadyCell r={r} dom={dom} />
                             </td>
                           )}
+                          <td className="w-5 pl-2 text-right"><Chevron /></td>
                         </tr>
                       )
                     })}
@@ -138,6 +144,7 @@ export function OrdersPage() {
                       <td className="text-right tabular">{money("month", tot.p)}</td>
                       <td className="text-right tabular">{money("month", tot.v)}</td>
                       {!final && <td />}
+                      <td />
                     </tr>
                   </tfoot>
                 </table>

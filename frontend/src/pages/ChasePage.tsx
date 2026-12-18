@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Gate, SectionTitle, useScope } from "@/components/common"
 import { WhatIfPanel } from "@/components/WhatIf"
-import { ActionWhy, WhyButton, decideText } from "@/components/ActionWhy"
+import { ActionWhy, WhyButton, decideText, pointsText } from "@/components/ActionWhy"
 import { q, useApi, type ChaseItem, type ChaseResp, type ScoreResp } from "@/lib/api"
 import { MONTH_NAME, money } from "@/lib/format"
 
@@ -101,7 +101,7 @@ function ChaseRow({ i, ticked, onTick, nOrders, asOf }: { i: ChaseItem; ticked: 
         {open && <ActionWhy i={i} nOrders={nOrders} />}
       </div>
       <div className={`text-[16px] ${d.late ? "font-semibold text-risk" : ""}`}>{d.text || "–"}</div>
-      <div className="text-right text-[19px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}</div>
+      <div className={`text-right tabular ${i.gain_pts != null && i.gain_pts >= 0.05 ? "text-[19px] font-semibold" : "text-[16px] text-muted"}`}>{pointsText(i)}</div>
     </div>
   )
 }
@@ -122,7 +122,7 @@ function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owne
             <CardContent className="pt-5">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <div className="text-[20px]"><b className="font-semibold">{o.owner}</b>
-                  <span className="text-muted"> · {o.actions} actions · holding back {money("supplier", o.holds_back)}</span></div>
+                  <span className="text-muted"> · {o.actions} actions · holding back {money("supplier", o.holds_back)} of {month}'s plan</span></div>
                 {top.length > 0 && (
                   <button data-burst onClick={() => setOpen(open === o.owner ? null : o.owner)}
                     className="rounded-md border border-hair px-3 py-1.5 text-[15px] hover:bg-neutral-soft">
@@ -139,7 +139,7 @@ function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owne
                     {top.map((i) => (
                       <li key={i.key} className="grid grid-cols-[1fr_auto] gap-4 border-t border-hair py-2 text-[16px]">
                         <span>{i.action}{decideText(i, asOf).text && <span className={`block text-[15px] ${decideText(i, asOf).late ? "font-semibold text-risk" : "text-muted"}`}>{i.owner} · {decideText(i, asOf).text}</span>}</span>
-                        <span className="text-right font-semibold tabular">+{i.gain_pts!.toFixed(1)} pts</span>
+                        <span className="text-right font-semibold tabular">{pointsText(i)}</span>
                       </li>
                     ))}
                   </ol>

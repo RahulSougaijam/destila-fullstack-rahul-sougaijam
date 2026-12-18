@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Gate, SectionTitle } from "@/components/common"
+import { Gate, SectionTitle, Chevron } from "@/components/common"
 import { q, useApi } from "@/lib/api"
 import { money, shortDate, units } from "@/lib/format"
 
@@ -109,22 +109,23 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
       <Card>
         <CardContent className="pt-5">
-          <div className="label">Value Chain Inbox · open problems as of 15 Dec</div>
+          <div className="label">Destila's Value Chain Inbox · open problems as of 15 Dec · not our forecast</div>
           <div className="mt-2 text-[42px] font-semibold leading-tight tabular">{money("month", d.all.value)}
-            <span className="text-[20px] font-normal text-muted"> at risk across {d.all.orders} orders</span></div>
-          <div className="text-[17px]">{units(d.all.rows)} open problems on {d.all.builds} product builds (15 Dec – 30 Jan)</div>
+            <span className="text-[20px] font-normal text-muted"> at risk across builds 15 Dec – 30 Jan</span></div>
+          <div className="text-[17px]">From Destila's inbox: counts {units(d.all.rows)} open problems on {d.all.builds} product builds across {d.all.orders} orders, not our forecast</div>
           <p className="mt-2 text-[14px] text-muted">
             Counted once per build: the file repeats a build's value on every part row (adding rows would say {money("month", d.all.value_if_rows_added)}).
             {d.all.no_value_builds > 0 && ` ${d.all.no_value_builds} build (${d.all.no_value_rows} rows) has no value given and is not in the total.`}
-            {" "}Not the same as the plan score's ₹ at risk: different builds and dates.
+            {" "}Not the same as the plan score's ₹ at risk (one month's plan, our forecast): different builds, dates and method, so a customer's ₹ here is larger than on the Orders page.
           </p>
-          <div className="label mt-4 mb-1">Which customers · ₹ at risk</div>
+          <div className="label mt-4 mb-1">Which customers · inbox ₹ at risk, builds 15 Dec – 30 Jan · click to filter</div>
           {d.customers_all.map((c) => (
             <button key={c.key} onClick={() => set("customer", f.customer === c.key ? null : c.key)} data-burst
-              className={`grid w-full grid-cols-[215px_1fr_80px] items-center gap-3 rounded py-1 text-left text-[15px] hover:bg-neutral-soft ${f.customer === c.key ? "font-semibold" : ""}`}>
+              className={`grid w-full grid-cols-[215px_1fr_80px_16px] items-center gap-3 rounded py-1 text-left text-[15px] hover:bg-neutral-soft ${f.customer === c.key ? "font-semibold" : ""}`}>
               <span className="truncate">{c.key}</span>
               <span className="h-3 rounded-sm bg-ink/70" style={{ width: `${Math.max(2, (c.value / max) * 100)}%` }} />
               <span className="text-right tabular">{money("customer", c.value)}</span>
+              <Chevron open={f.customer === c.key} />
             </button>
           ))}
         </CardContent>
@@ -134,9 +135,10 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
           <div className="label mb-1">Which owner has the most · click for their list</div>
           {ownersBy.map((o) => (
             <button key={o.key} onClick={() => set("owner", f.owner === o.key ? null : o.key)} data-burst
-              className={`grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-hair py-2 text-left hover:bg-neutral-soft ${f.owner === o.key ? "font-semibold" : ""}`}>
+              className={`grid w-full grid-cols-[1fr_auto_16px] items-center gap-2 border-b border-hair py-2 text-left hover:bg-neutral-soft ${f.owner === o.key ? "font-semibold" : ""}`}>
               <span className="text-[16px]">{o.key} <span className="text-[14px] font-normal text-muted">· {o.rows} problems · builds touched {money("supplier", o.value)}</span></span>
               <SevCounts x={o} compact />
+              <Chevron open={f.owner === o.key} />
             </button>
           ))}
           <p className="mt-2 text-[14px] text-muted">Problems add up to {d.all.rows}. ₹ per owner overlaps: one build can wait on several owners.</p>
@@ -213,7 +215,7 @@ function Tree({ d, group, set, open, setOpen }: {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <SectionTitle>{plural(d.shown.rows, "problem")} · {plural(d.shown.orders, "order")} · {money("month", d.shown.value)} at risk</SectionTitle>
+          <SectionTitle>{plural(d.shown.rows, "problem")} · {plural(d.shown.orders, "order")} · {money("month", d.shown.value)} at risk in the inbox (15 Dec – 30 Jan)</SectionTitle>
           <div className="flex flex-wrap items-center gap-2 text-[14px]">
             <span className="text-muted">Group by</span>
             <div className="flex overflow-hidden rounded-md border border-hair">
@@ -266,7 +268,7 @@ function Row({ k, open, toggle, level, left, right }: { k: string; open: boolean
     <div role="button" tabIndex={0} onClick={() => toggle(k)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && toggle(k)}
       className="flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-[15px] hover:bg-neutral-soft"
       style={{ paddingLeft: level * 22 }}>
-      <span><span className="inline-block w-4 text-muted">{open ? "▾" : "▸"}</span>{left}</span>
+      <span><span className="inline-block w-5"><Chevron open={open} /></span>{left}</span>
       <span className="flex items-center gap-3">{right}</span>
     </div>
   )

@@ -44,8 +44,8 @@ export function AnswerBar() {
       <div>
         <div className="label">{h.final ? "Not built in the month" : "Held back most by"}</div>
         <div className="text-[17px]">{h.final
-          ? <><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> of {money("month", h.planned_value)}</>
-          : top ? <>{top.label} · <b className="font-semibold">{money("cause", top.value)}</b></> : "Nothing"}</div>
+          ? <><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> of {name}'s {money("month", h.planned_value)} plan</>
+          : top ? <>{top.label} · <b className="font-semibold">{money("cause", top.value)}</b> <span className="text-muted">of the {money("month", h.value_at_risk_month)} at risk</span></> : "Nothing"}</div>
       </div>
       <div>
         <div className="label">{h.final ? "Month is over" : "Chase first (overall #1)"}</div>

@@ -4,9 +4,9 @@ import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, XAxis, YAxis } fro
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Badge, ScoreBadge } from "@/components/ui/badge"
 import { Flow, type FlowSel } from "@/components/Flow"
-import { Gate, Legend, SectionTitle, useScope } from "@/components/common"
+import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { RangeBar, Trend } from "@/components/Charts"
-import { ActionSummary, Deadline } from "@/components/ActionWhy"
+import { ActionSummary, Deadline, pointsText } from "@/components/ActionWhy"
 import { q, useApi, type ChaseItem, type ChaseResp, type FlowResp, type ForecastResp, type Rollup, type ScoreResp, type SinceResp, type TrendResp } from "@/lib/api"
 import { BAND_CLASS, MONTH_NAME, band, dayLabel, money, pct, pct1, points, shortDate, units } from "@/lib/format"
 
@@ -48,8 +48,8 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
             <span className="text-[22px] font-normal text-muted"> of {money("month", h.planned_value)}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-8 gap-y-1 text-[18px]">
-            {!h.final && <span><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> at risk</span>}
-            {h.final && <span><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> not built</span>}
+            {!h.final && <span><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> at risk in {name}</span>}
+            {h.final && <span><b className="font-semibold">{money("month", h.value_at_risk_month)}</b> not built in {name}</span>}
           </div>
           <div className="mt-3 flex flex-wrap gap-x-8 gap-y-1 text-[17px]">
             <span>{pct(h.score_date)} {h.final ? "was" : "will get"} built on the day planned</span>
@@ -157,7 +157,7 @@ function StartNow() {
         <Gate s={pos}>{(p) => (
           <div>
             <div className="mb-1 text-[18px]">
-              <b className="font-semibold">{p.total.actions}</b> POs to approve or raise · holding back <b className="font-semibold">{money("month", p.total.holds_back)}</b>
+              <b className="font-semibold">{p.total.actions}</b> POs to approve or raise · holding back <b className="font-semibold">{money("month", p.total.holds_back)}</b> of {MONTH_NAME[month]}'s plan
             </div>
             <div className="mb-2 text-[14px] text-muted">Ranked by points gained. Supplier chases are not in this list, so the overall #1 in the top bar can differ.</div>
             <ActionList items={p.items} />
@@ -169,7 +169,7 @@ function StartNow() {
             {b.items.map((i) => (
               <div key={i.key} className="border-t border-hair py-2.5">
                 <div className="text-[16px]">{i.action.replace("Approve the bill of materials for ", "Approve the BOM for ")}</div>
-                <div className="text-[15px] text-muted">{i.owner} (NPD) · {money("action", i.holds_back)} of the plan can't be bought or built until then</div>
+                <div className="text-[15px] text-muted">{i.owner} (NPD) · {money("action", i.holds_back)} of {MONTH_NAME[month]}'s plan can't be bought or built until then</div>
                 {i.deadline && <Deadline item={i} />}
               </div>
             ))}
@@ -186,7 +186,7 @@ function ActionList({ items }: { items: ChaseItem[] }) {
       {items.map((i) => (
         <div key={i.key} className="grid grid-cols-[1fr_auto] gap-4 border-t border-hair py-2.5">
           <ActionSummary i={i} />
-          <div className="text-right text-[18px] font-semibold tabular">{i.gain_pts != null ? `+${i.gain_pts.toFixed(1)} pts` : "–"}</div>
+          <div className={`text-right tabular ${i.gain_pts != null && i.gain_pts >= 0.05 ? "text-[18px] font-semibold" : "text-[16px] text-muted"}`}>{pointsText(i)}</div>
         </div>
       ))}
     </div>
@@ -223,7 +223,7 @@ function FlowSection() {
                 <div className="mt-2 rounded-md bg-neutral-soft px-3 py-2 text-[16px]">
                   <b className="font-semibold">Single points of failure:</b>{" "}
                   {[...f.single_points].sort((a, b) => b.orders - a.orders).slice(0, 5)
-                    .map((x) => `${x.supplier} holds up ${x.orders} of ${f.orders_in_plan} orders (${money("supplier", x.holds_back)})`).join(" · ")}
+                    .map((x) => `${x.supplier} holds up ${x.orders} of ${f.orders_in_plan} orders (${money("supplier", x.holds_back)} of their value)`).join(" · ")}
                   {f.single_points.length > 5 && <span className="text-muted"> · and {f.single_points.length - 5} more suppliers on a quarter or more of orders (see Chase list)</span>}
                 </div>
               )}
@@ -237,13 +237,14 @@ function FlowSection() {
 }
 
 function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; chase: ChaseItem[]; onSelect: (s: FlowSel) => void }) {
-  const { qs } = useScope()
+  const { qs, month } = useScope()
+  const total = f.customers.reduce((x, c) => x + c.value_at_risk, 0)    // = the month's ₹ at risk (customers add up)
   const ans = useMemo(() => {
     if (sel.kind === "customer") {
       const c = f.customers.find((x) => x.name === sel.name)!
       const ids = new Set(c.orders.map((o) => o.so_id))
       return {
-        h: c.name, big: `${pct(c.score_month)} will get built`, sub: `${money("customer", c.value_at_risk)} at risk of ${money("customer", c.planned_value)}`,
+        h: c.name, big: `${pct(c.score_month)} will get built`, sub: `${money("customer", c.value_at_risk)} at risk of their ${money("customer", c.planned_value)} in ${MONTH_NAME[month]}`,
         ordersTitle: `All ${c.orders.length} orders`, orders: c.orders, customers: null as null | [string, number][],
         first: chase.find((i) => i.so_id && ids.has(i.so_id)),
       }
@@ -253,17 +254,17 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
       const cs = Object.entries(s.customers).sort((a, b) => b[1] - a[1])
       return {
         h: `${s.name} holds back`, big: money("supplier", s.value),
-        sub: s.group ? `${s.parts} late parts across these suppliers` : `Mainly ${s.main_part}${s.parts > 1 ? ` · ${s.parts} late parts` : ""}${s.orders ? ` · ${s.orders} orders` : ""}`,
-        ordersTitle: "Customers waiting on it", orders: null, customers: cs,
+        sub: `of the ${money("month", total)} at risk in ${MONTH_NAME[month]} · ` + (s.group ? `${s.parts} late parts across these suppliers` : `mainly ${s.main_part}${s.parts > 1 ? ` · ${s.parts} late parts` : ""}${s.orders ? ` · ${s.orders} orders` : ""}`),
+        ordersTitle: "Customers waiting on it · ₹ it holds back", orders: null, customers: cs,
         first: s.group ? undefined : chase.find((i) => i.supplier === s.name),
       }
     }
     return {
-      h: "Held back by late parts", big: money("month", f.held_back_by_suppliers), sub: `across ${f.orders_in_plan} orders`,
-      ordersTitle: "Customers", orders: null, customers: f.customers.map((c) => [c.name, c.value_at_risk] as [string, number]),
+      h: "Held back by parts (supplier, approval, no PO)", big: money("month", f.held_back_by_suppliers), sub: `of the ${money("month", total)} at risk in ${MONTH_NAME[month]}, across ${f.orders_in_plan} orders`,
+      ordersTitle: "Customers · ₹ at risk", orders: null, customers: f.customers.map((c) => [c.name, c.value_at_risk] as [string, number]),
       first: chase[0],
     }
-  }, [f, sel, chase])
+  }, [f, sel, chase, month, total])
 
   return (
     <div className="mt-4 grid grid-cols-1 gap-6 border-t border-hair pt-4 md:grid-cols-3">
@@ -279,7 +280,7 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
           {ans.orders?.map((o) => (
             <Link key={o.so_id} to={`/orders/${o.so_id}?${qs}`} className="flex items-center justify-between gap-3 border-b border-hair py-1.5 text-[16px] hover:bg-neutral-soft">
               <span className="underline decoration-hair">{o.so_id}</span>
-              <span className="flex items-center gap-3"><span className="text-[14px] text-muted tabular">{money("order", o.value_at_risk)} at risk</span><ScoreBadge share={o.score_month} /></span>
+              <span className="flex items-center gap-3"><span className="text-[14px] text-muted tabular">{money("order", o.value_at_risk)} at risk in {MONTH_NAME[month]}</span><ScoreBadge share={o.score_month} /><Chevron /></span>
             </Link>
           ))}
           {ans.customers?.filter(([, v]) => v >= 5e4).map(([name, v]) => {
@@ -288,7 +289,7 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
               <button key={name} onClick={() => onSelect({ kind: "customer", name })} data-burst data-dot-from={`flow:customer:${name}`}
                 className="flex items-center justify-between gap-3 border-b border-hair py-1.5 text-left text-[16px] hover:bg-neutral-soft">
                 <span>{name}</span>
-                <span className="flex items-center gap-3"><span className="text-[14px] text-muted tabular">{money("customer", v)}</span>{c && <ScoreBadge share={c.score_month} />}</span>
+                <span className="flex items-center gap-3"><span className="text-[14px] text-muted tabular">{money("customer", v)}</span>{c && <ScoreBadge share={c.score_month} />}<Chevron /></span>
               </button>
             )
           })}
@@ -317,7 +318,7 @@ function Causes({ s }: { s: ScoreResp }) {
   return (
     <Card>
       <CardHeader>
-        <SectionTitle right={<span className="text-[17px] font-semibold">{money("month", total)}</span>}>What holds it back</SectionTitle>
+        <SectionTitle right={<span className="text-[17px] font-semibold">{money("month", total)} at risk in {MONTH_NAME[s.headline.month] ?? s.headline.month}</span>}>What holds it back</SectionTitle>
       </CardHeader>
       <CardContent className="pt-0">
         <div style={{ height: Math.max(80, rows.length * 52) }}>
@@ -332,7 +333,7 @@ function Causes({ s }: { s: ScoreResp }) {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <p className="mt-2 text-[14px] text-muted">These add up to the {money("month", total)} at risk. Rust = held back by parts, grey = not about parts.</p>
+        <p className="mt-2 text-[14px] text-muted">These add up to the {money("month", total)} at risk in {MONTH_NAME[s.headline.month] ?? s.headline.month}. Rust = held back by parts, grey = not about parts.</p>
       </CardContent>
     </Card>
   )
@@ -344,7 +345,7 @@ function Calendar({ final }: { final: boolean }) {
   const days = useApi<{ days: Rollup[] }>(q("/api/days", { month, as_of: asOf }))
   return (
     <Card>
-      <CardHeader><SectionTitle>Each day · share that {final ? "was" : "will get"} built</SectionTitle></CardHeader>
+      <CardHeader><SectionTitle right={<span className="text-[14px] text-muted">Click a day to see its orders</span>}>Each day · share that {final ? "was" : "will get"} built</SectionTitle></CardHeader>
       <CardContent className="pt-0">
         <Gate s={days}>{(d) => {
           const by = new Map(d.days.map((x) => [String(x.key).slice(0, 10), x]))
@@ -365,7 +366,7 @@ function Calendar({ final }: { final: boolean }) {
                   const b = BAND_CLASS[band(r.score_month)]
                   return (
                     <Link key={iso} to={`/orders?${qs}&day=${iso}`} title={`${dayLabel(iso)}: ${pct(r.score_month)} of ${money("day", r.planned_value)}`}
-                      className={`min-h-[54px] rounded-md px-2 py-1 hover:outline hover:outline-1 hover:outline-ink ${past ? "bg-neutral-soft text-muted" : `${b.soft} ${b.text}`}`}>
+                      className={`min-h-[54px] rounded-md px-2 py-1 hover:outline hover:outline-2 hover:outline-ink ${past ? "bg-neutral-soft text-muted" : `${b.soft} ${b.text}`}`}>
                       <div className="text-[14px]">{day}</div>
                       <div className="text-[18px] font-semibold leading-tight tabular">{pct(r.score_month)}</div>
                     </Link>
