@@ -6,6 +6,7 @@ import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/comm
 import { WhatIfPanel, type DateChange } from "@/components/WhatIf"
 import { ActionSummary, pointsText } from "@/components/ActionWhy"
 import { DetailBar, recallList } from "@/components/Navigation"
+import { matchesOrder, useOrderProducts } from "@/lib/orderSearch"
 import { readyText } from "./OrdersPage"
 import { q, useApi } from "@/lib/api"
 import { MONTH_NAME, money, pct, shortDate, units } from "@/lib/format"
@@ -55,13 +56,16 @@ export function OrderPage() {
   const sameScope = !!mem && memSp.get("month") === month && memSp.get("as_of") === asOf
   const customer = sameScope ? memSp.get("customer") : null
   const day = sameScope ? memSp.get("day") : null
-  const listed = useApi<{ orders: { key: string }[] }>(q("/api/orders", { month, as_of: asOf, customer, day }))
-  const inList = listed.status === "ok" && listed.data.orders.some((o) => o.key === soId)
-  // an order outside those filters (opened from elsewhere) steps through the whole list instead
-  const whole = useApi<{ orders: { key: string }[] }>(listed.status === "ok" && !inList && (customer || day) ? q("/api/orders", { month, as_of: asOf }) : null)
-  const ids = inList && listed.status === "ok" ? listed.data.orders.map((o) => o.key)
-    : whole.status === "ok" ? whole.data.orders.map((o) => o.key)
-    : listed.status === "ok" ? listed.data.orders.map((o) => o.key) : null
+  const search = sameScope ? memSp.get("q") ?? "" : ""
+  const products = useOrderProducts(month, asOf)
+  const all = useApi<{ orders: { key: string; customer: string }[] }>(q("/api/orders", { month, as_of: asOf }))
+  const listed = useApi<{ orders: { key: string; customer: string }[] }>(q("/api/orders", { month, as_of: asOf, customer, day }))
+  // the list as shown there: its customer / day filters and its search
+  const listedIds = listed.status === "ok" ? listed.data.orders.filter((o) => matchesOrder(o, search, products[o.key])).map((o) => o.key) : null
+  const inList = !!listedIds?.includes(soId)
+  // an order outside that list (opened from elsewhere) steps through the whole month instead
+  const ids = inList ? listedIds : all.status === "ok" ? all.data.orders.map((o) => o.key) : null
+  const jump = all.status === "ok" ? all.data.orders.map((o) => ({ id: o.key, label: o.key, sub: o.customer, words: `${o.key} ${o.customer}` })) : undefined
   const backTo = sameScope && inList ? `/orders${mem!.search}` : `/orders?${qs}`
   const restoreY = sameScope && inList ? mem!.y : 0
   const [open, setOpen] = useState<string | null>(null)
@@ -69,7 +73,7 @@ export function OrderPage() {
   return (
     <div className="flex flex-col gap-6">
       <DetailBar backLabel={`${MONTH_NAME[month] ?? month} orders`} backTo={backTo} restoreY={restoreY} current={soId}
-        ids={ids} hrefFor={(id) => `/orders/${id}?${qs}`} noun="order" />
+        ids={ids} hrefFor={(id) => `/orders/${id}?${qs}`} noun="order" jump={jump} listName={`${MONTH_NAME[month] ?? month} list`} />
       <Gate s={d}>{(o) => {
         const top = o.lines.filter((l) => l.remaining > 0 && l.score_month < 0.995).sort((a, b) => b.planned_value - b.exp_value_month - (a.planned_value - a.exp_value_month))[0]
         const rt = o.dates ? readyText(o.dates) : null

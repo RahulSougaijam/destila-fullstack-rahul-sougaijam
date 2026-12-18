@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Gate, SectionTitle, useScope } from "@/components/common"
-import { WhatIfPanel } from "@/components/WhatIf"
+import { WhatIfBar, WhatIfPanel } from "@/components/WhatIf"
 import { ActionWhy, WhyButton, decideText, pointsText } from "@/components/ActionWhy"
 import { q, useApi, type ChaseItem, type ChaseResp, type ScoreResp } from "@/lib/api"
 import { MONTH_NAME, money } from "@/lib/format"
@@ -19,7 +19,8 @@ export function ChasePage() {
   const toggle = (k: string) => setBasket((b) => (b.includes(k) ? b.filter((x) => x !== k) : [...b, k]))
 
   return (
-    <div className="flex flex-col gap-6">
+    // room at the bottom (only) while the docked bar shows, so it never covers the last rows; nothing above moves
+    <div className={`flex flex-col gap-6 ${view === "ranked" && basket.length > 0 ? "pb-24" : ""}`}>
       <Gate s={all}>{(c) => {
         if (!c.items.length) return <Card><CardContent className="pt-5 text-[18px]">Nothing left to chase for {MONTH_NAME[month]}: the month is over.</CardContent></Card>
         const items = owner ? c.items.filter((i) => i.owner === owner) : c.items
@@ -50,12 +51,8 @@ export function ChasePage() {
 
             {view === "person" && <ByPerson items={items} owners={owner ? c.owners.filter((o) => o.owner === owner) : c.owners} month={MONTH_NAME[month]} />}
 
-            {view === "ranked" && basket.length > 0 && (
-              <div className="sticky top-[64px] z-[5]">
-                <WhatIfPanel actions={basket} />
-                <button className="mt-1 text-[15px] underline" onClick={() => setBasket([])}>Clear ticked actions</button>
-              </div>
-            )}
+            <WhatIfBar actions={view === "ranked" ? basket : []} monthName={MONTH_NAME[month] ?? month} onClear={() => setBasket([])}
+              noPoints={basket.filter((k) => c.items.find((i) => i.key === k)?.gain_pts == null).length} />
 
             {view === "ranked" && <Card>
               <CardHeader>

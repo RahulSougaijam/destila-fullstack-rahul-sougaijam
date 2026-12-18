@@ -311,6 +311,23 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
 }
 
 // ------------------------------------------------------------------ what holds it back
+/** Axis label that wraps onto more lines instead of being cut off (e.g. "Stock taken by earlier lines or rejects"). */
+function WrapTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value: string } }) {
+  const words = String(payload?.value ?? "").split(" ")
+  const lines: string[] = []
+  for (const w of words) {
+    const last = lines[lines.length - 1]
+    if (last && (last + " " + w).length <= 22) lines[lines.length - 1] = last + " " + w
+    else lines.push(w)
+  }
+  const lh = 18
+  return (
+    <text x={x - 6} y={y - ((lines.length - 1) * lh) / 2} textAnchor="end" dominantBaseline="central" fontSize={16} fill="#1a1a1a">
+      {lines.map((l, i) => <tspan key={i} x={x - 6} dy={i === 0 ? 0 : lh}>{l}</tspan>)}
+    </text>
+  )
+}
+
 function Causes({ s }: { s: ScoreResp }) {
   const rows = s.causes.filter((c) => c.value >= 5e4).sort((a, b) => b.value - a.value)
   const total = s.headline.value_at_risk_month
@@ -325,7 +342,7 @@ function Causes({ s }: { s: ScoreResp }) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 90, top: 0, bottom: 0 }} barCategoryGap={10}>
               <XAxis type="number" hide domain={[0, Math.max(...rows.map((r) => r.value), 1)]} />
-              <YAxis type="category" dataKey="label" width={210} tickLine={false} axisLine={false} tick={{ fontSize: 16, fill: "#1a1a1a" }} />
+              <YAxis type="category" dataKey="label" width={210} tickLine={false} axisLine={false} tick={<WrapTick />} />
               <Bar dataKey="value" radius={[3, 3, 3, 3]} isAnimationActive={false}>
                 {rows.map((r) => <Cell key={r.cause} fill={fill(r.cause)} />)}
                 <LabelList dataKey="value" position="right" formatter={(v) => money("cause", Number(v))} style={{ fontSize: 16, fill: "#1a1a1a", fontWeight: 600 }} />

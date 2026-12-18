@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Gate, SectionTitle, Chevron } from "@/components/common"
@@ -55,7 +55,12 @@ function SevCounts({ x }: { x: Sev; compact?: boolean }) {
 export function InboxPage() {
   const [sp, setSp] = useSearchParams()
   const f = Object.fromEntries(FILTERS.map((x) => [x.key, sp.get(x.key)]).concat([["q", sp.get("q")], ["group", sp.get("group") ?? "customer"]]))
-  const data = useApi<InboxResp>(q("/api/inbox", f))
+  const fresh = useApi<InboxResp>(q("/api/inbox", f))
+  // keep the last results on screen while a new filter loads: the page keeps its height, so it doesn't jump to the top
+  const [last, setLast] = useState<InboxResp | null>(null)
+  useEffect(() => { if (fresh.status === "ok") setLast(fresh.data) }, [fresh])
+  const data = fresh.status === "ok" || !last ? fresh : { status: "ok" as const, data: last }
+  const refreshing = fresh.status !== "ok" && !!last
   const [open, setOpen] = useState<Set<string>>(new Set())
   const set = (k: string, v: string | null) => {
     const n = new URLSearchParams(sp)
@@ -65,7 +70,7 @@ export function InboxPage() {
   const anyFilter = FILTERS.some((x) => f[x.key]) || !!f.q
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 transition-opacity duration-150 ${refreshing ? "opacity-60" : ""}`} aria-busy={refreshing}>
       <Gate s={data}>{(d) => (
         <>
           <CeoView d={d} set={set} f={f} />

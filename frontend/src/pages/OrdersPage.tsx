@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
 import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { useRememberList } from "@/components/Navigation"
+import { matchesOrder, useOrderProducts } from "@/lib/orderSearch"
 import { OrderTimeline, TimelineAxis, daysLate, timelineDomain } from "@/components/Charts"
 import { WhyButton } from "@/components/ActionWhy"
 import { q, useApi, type Rollup, type ScoreResp } from "@/lib/api"
@@ -62,10 +63,13 @@ export function OrdersPage() {
   useRememberList("orders")                    // order pages go back here, same filters and scroll, and step through this list
   const customer = sp.get("customer")
   const day = sp.get("day")
+  const search = sp.get("q") ?? ""
+  const products = useOrderProducts(month, asOf)
   const score = useApi<ScoreResp>(q("/api/score", { month, as_of: asOf }))
   const customers = useApi<{ customers: Rollup[] }>(q("/api/customers", { month, as_of: asOf }))
   const orders = useApi<{ orders: Rollup[] }>(q("/api/orders", { month, as_of: asOf, customer, day }))
   const final = score.status === "ok" && score.data.headline.final
+  const shownCount = orders.status === "ok" ? orders.data.orders.filter((r) => matchesOrder(r, search, products[r.key])).length : null
   const setF = (k: string, v: string | null) => {
     const n = new URLSearchParams(sp)
     v == null ? n.delete(k) : n.set(k, v)
@@ -75,7 +79,9 @@ export function OrdersPage() {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <CardHeader><SectionTitle>Customers · ₹ {final ? "not built" : "at risk"} in {MONTH_NAME[month]}'s plan</SectionTitle></CardHeader>
+        <CardHeader>
+          <SectionTitle>Customers · ₹ {final ? "not built" : "at risk"} in {MONTH_NAME[month]}'s plan</SectionTitle>
+        </CardHeader>
         <CardContent className="pt-0">
           <Gate s={customers}>{(c) => (
             <div className="flex flex-wrap gap-2">
@@ -96,12 +102,22 @@ export function OrdersPage() {
 
       <Card>
         <CardHeader>
-          <SectionTitle right={day ? <button className="text-[15px] underline" onClick={() => setF("day", null)}>Show all days</button> : undefined}>
-            {customer ?? "All"} orders{day ? ` with builds on ${dayLabel(day)}` : ""} · click an order to see why
+          <SectionTitle right={
+            <span className="flex flex-wrap items-center gap-3">
+              {day && <button className="text-[15px] underline" onClick={() => setF("day", null)}>Show all days</button>}
+              <input type="search" value={search} aria-label="Search orders by order number, customer or product"
+                placeholder="Search order, customer or product"
+                onChange={(e) => { const n = new URLSearchParams(sp); e.target.value ? n.set("q", e.target.value) : n.delete("q"); setSp(n, { replace: true }) }}
+                className="w-[300px] rounded-md border border-hair bg-card px-3 py-1.5 text-[16px] placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink" />
+            </span>
+          }>
+            {customer ?? "All"} orders · {shownCount ?? "…"} in {MONTH_NAME[month]}{day ? ` with builds on ${dayLabel(day)}` : ""}{search ? ` matching "${search}"` : ""} · most at risk first
           </SectionTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          <Gate s={orders}>{(o) => {
+          <Gate s={orders}>{(all) => {
+            const o = { ...all, orders: all.orders.filter((r) => matchesOrder(r, search, products[r.key])) }
+            if (!o.orders.length) return <p className="py-2 text-[17px]">No orders match "{search}". <button className="underline" onClick={() => setF("q", null)}>Clear the search</button></p>
             const dom = timelineDomain(o.orders, `${month}-01`)
             const tot = o.orders.reduce((a, r) => ({ p: a.p + r.planned_value, e: a.e + r.exp_value_month, v: a.v + r.value_at_risk }), { p: 0, e: 0, v: 0 })
             return (
