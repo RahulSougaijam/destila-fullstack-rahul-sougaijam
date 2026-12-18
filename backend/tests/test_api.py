@@ -296,6 +296,24 @@ def test_trend_lists_every_worked_out_date_in_order(client):
     assert tr["points"][-1]["score_month"] == pytest.approx(today)        # same number as the top of the page
 
 
+def test_trend_stops_at_the_as_of_date(client):
+    """Viewing an earlier date must not plot scores worked out on later dates."""
+    _get_ready(client, "/api/score?month=2026-12&as_of=2026-12-10")          # make sure 10 Dec exists
+    full = _get_ready(client, "/api/trend?month=2026-12").json()
+    assert any(p["as_of"] > "2026-12-10" for p in full["points"])              # later dates exist...
+    tr = _get_ready(client, "/api/trend?month=2026-12&as_of=2026-12-10").json()
+    dates = [p["as_of"] for p in tr["points"]]
+    assert dates and max(dates) == "2026-12-10"                                 # ...but are not shown
+    assert all(a <= "2026-12-10" for a in tr["still_working_out"])
+
+
+def test_november_gap_note_only_once_november_is_known(client):
+    before = _get_ready(client, "/api/score?month=2026-12&as_of=2026-11-15").json()
+    after = _get_ready(client, "/api/score?month=2026-12&as_of=2026-12-15").json()
+    assert before["backtest_note"] is None
+    assert after["backtest_note"] is not None
+
+
 def test_did_it_work_counts_only_what_the_data_shows(client):
     r = _get_ready(client, "/api/did-it-work?month=2026-12").json()
     assert 0 < r["done"] < r["actions"]

@@ -104,7 +104,7 @@ def create_app(service: Service | None = None) -> FastAPI:
                            "AND month='2026-11' AND as_of='2026-11-01'", (config.ENGINE_VERSION, svc.data_hash)).fetchall()
         note = None
         bt = {m: (p, a) for m, p, a in bt}
-        if "month" in bt:
+        if "month" in bt and svc.validate(as_of, month)[0] >= "2026-12-01":          # November's result is only known from 1 Dec
             diff = (bt["month"][1] - bt["month"][0]) * 100
             word = "cautious" if diff > 0 else "optimistic"
             note = {"text": f"Last back-test: this forecast was {abs(diff):.1f} points {word} for November",
@@ -112,17 +112,18 @@ def create_app(service: Service | None = None) -> FastAPI:
         return {"as_of": as_of, "month": month, "headline": h, "causes": causes, "backtest_note": note}
 
     @app.get("/api/trend")
-    def trend(month: str = DEFAULT_MONTH):
-        """The score for this month on every date worked out so far (weekly dates, plus any picked on request)."""
-        svc.validate(DEFAULT_AS_OF, month)
+    def trend(month: str = DEFAULT_MONTH, as_of: str = DEFAULT_AS_OF):
+        """The score for this month on every date worked out so far, up to and including as_of
+        (weekly dates, plus any picked on request): nothing dated after the date being viewed."""
+        as_of, month = svc.validate(as_of, month)
         with conn() as c:
             rows = c.execute(
                 "SELECT r.as_of, h.headline FROM app.score_run r JOIN app.run_headline h USING (run_id) "
-                "WHERE r.month=%s AND r.engine_version=%s AND r.data_hash=%s ORDER BY r.as_of",
-                (month, config.ENGINE_VERSION, svc.data_hash)).fetchall()
+                "WHERE r.month=%s AND r.as_of<=%s AND r.engine_version=%s AND r.data_hash=%s ORDER BY r.as_of",
+                (month, as_of, config.ENGINE_VERSION, svc.data_hash)).fetchall()
         points = [{"as_of": str(a), "score_month": h["score_month"], "p10": h["score_month_p10"], "p90": h["score_month_p90"],
                    "score_date": h["score_date"], "final": bool(h.get("final"))} for a, h in rows]
-        waiting = [a for a, m in svc.trend if m == month and a not in {p["as_of"] for p in points}]
+        waiting = [a for a, m in svc.trend if m == month and a <= as_of and a not in {p["as_of"] for p in points}]
         return {"month": month, "points": points, "still_working_out": waiting}
 
     @app.get("/api/did-it-work")

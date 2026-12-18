@@ -43,6 +43,11 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
       <Card>
         <CardContent className="pt-5">
           <div className="label">{name} plan{h.plan_status === "draft" ? " (draft)" : ""} · {h.final ? "was built in the month" : "will get built this month"}</div>
+          {asOf < `${month}-01` && (
+            <div className="mt-2 rounded-md border border-hair px-3 py-2 text-[16px]">
+              {name} hasn't started on {shortDate(asOf)}. This uses {name}'s plan as it stands now, which may still change.
+            </div>
+          )}
           <div className="mt-2 text-[44px] font-semibold leading-tight tabular">
             {money("month", h.final ? h.built_value_so_far_in_month : h.exp_value_month)}
             <span className="text-[22px] font-normal text-muted"> of {money("month", h.planned_value)}</span>
@@ -73,14 +78,14 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
             <>
               <div className="label">How did our forecast do?</div>
               <Gate s={forecast}>{(f) => <ForecastBody f={f} />}</Gate>
-              <TrendBlock month={month} title="Forecast on each date, then what was built" />
+              <TrendBlock month={month} asOf={asOf} title="Forecast on each date, then what was built" />
             </>
           ) : (
             <>
               <div className="label">Since yesterday</div>
               {!canYesterday ? <p className="mt-2 text-[17px] text-muted">No earlier day to compare with.</p>
                 : <Gate s={since}>{(y) => <SinceBody y={y} />}</Gate>}
-              <TrendBlock month={month} title="Forecast on each date worked out" />
+              <TrendBlock month={month} asOf={asOf} title="Forecast on each date worked out" />
             </>
           )}
         </CardContent>
@@ -129,8 +134,8 @@ function SinceBody({ y }: { y: SinceResp }) {
   )
 }
 
-function TrendBlock({ month, title }: { month: string; title: string }) {
-  const tr = useApi<TrendResp>(q("/api/trend", { month }))
+function TrendBlock({ month, asOf, title }: { month: string; asOf: string; title: string }) {
+  const tr = useApi<TrendResp>(q("/api/trend", { month, as_of: asOf }))      // only dates up to the as-of date
   if (tr.status !== "ok" || tr.data.points.length < 2) return null
   return (
     <div className="mt-4 border-t border-hair pt-3">
