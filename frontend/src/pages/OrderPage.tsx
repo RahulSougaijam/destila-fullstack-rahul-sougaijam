@@ -33,6 +33,8 @@ export function sourceWhy(s: Src): string {
     return `on ${s.po_id} with ${s.vendor_name}${late > 0 ? `, ${dd(late)} past the promised date` : `, due ${shortDate(String(d.promised_date))}`}`
   }
   if (s.kind === "in_qc") return `delivered, waiting for quality check for ${dd(d.waiting_days)}`
+  const had = Array.isArray(d.existing_pos) ? (d.existing_pos as string[]) : []
+  if (had.length) return `ordered too little on ${had.slice(0, 2).join(", ")}${had.length > 2 ? ` +${had.length - 2}` : ""} (${units(Number(d.missing_qty ?? 0))} more needed, no top-up PO)`
   return `no PO raised (needed ${units(Number(d.missing_qty ?? 0))})`
 }
 

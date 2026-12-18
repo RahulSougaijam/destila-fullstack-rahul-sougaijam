@@ -3,8 +3,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Gate, SectionTitle, useScope } from "@/components/common"
 import { WhatIfBar, WhatIfPanel } from "@/components/WhatIf"
 import { ActionWhy, WhyButton, decideText, pointsText } from "@/components/ActionWhy"
-import { q, useApi, type ChaseItem, type ChaseResp, type ScoreResp } from "@/lib/api"
-import { MONTH_NAME, money } from "@/lib/format"
+import { q, useApi, type BestSetResp, type ChaseItem, type ChaseResp, type ScoreResp } from "@/lib/api"
+import { MONTH_NAME, money, pct } from "@/lib/format"
 
 
 /** The chase list: what to do, who, by when, how many points it adds, how sure. Tick items to see them together. */
@@ -53,6 +53,8 @@ export function ChasePage() {
 
             <WhatIfBar actions={view === "ranked" ? basket : []} monthName={MONTH_NAME[month] ?? month} onClear={() => setBasket([])}
               noPoints={basket.filter((k) => c.items.find((i) => i.key === k)?.gain_pts == null).length} />
+
+            {view === "ranked" && !owner && <BestSet monthName={MONTH_NAME[month] ?? month} onTick={(keys) => setBasket(keys)} />}
 
             {view === "ranked" && <Card>
               <CardHeader>
@@ -148,5 +150,51 @@ function ByPerson({ items, owners, month }: { items: ChaseItem[]; owners: { owne
         )
       })}
     </div>
+  )
+}
+
+/** "Best 5 together": picked one at a time, each a real re-run with the ones before it (the API does it). */
+function BestSet({ monthName, onTick }: { monthName: string; onTick: (keys: string[]) => void }) {
+  const { month, asOf } = useScope()
+  const [asked, setAsked] = useState(false)
+  const r = useApi<BestSetResp>(asked ? q("/api/best-set", { month, as_of: asOf, n: 5 }) : null)
+  return (
+    <Card>
+      <CardHeader>
+        <SectionTitle right={!asked ? (
+          <button data-burst onClick={() => setAsked(true)} className="rounded-md border border-ink bg-ink px-3 py-1.5 text-[16px] text-white hover:opacity-90">
+            Pick the best 5 together
+          </button>) : undefined}>
+          Fewest actions, biggest gain for {monthName}
+        </SectionTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {!asked ? (
+          <p className="text-[16px] text-muted">Picks 5 actions one at a time, each the one that adds most on top of those already picked, re-running the month every time. Overlaps are counted once.</p>
+        ) : (
+          <Gate s={r}>{(b) => !b.actions.length ? <p className="text-[16px] text-muted">No action adds a real gain to {monthName} on its own.</p> : (
+            <>
+              <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                <span className="text-[30px] font-semibold tabular">{pct(b.base)} → {pct(b.after)}</span>
+                <span className="text-[18px]">if these {b.actions.length} are done <b className="font-semibold">(+{b.gain_pts.toFixed(1)} points together</b>; {b.alone_sum_pts.toFixed(1)} if their single gains were simply added)</span>
+              </div>
+              <ol className="mt-3 flex flex-col gap-1.5 text-[16px]">
+                {b.actions.map((x, i) => (
+                  <li key={x.key} className="grid grid-cols-[24px_1fr_auto] gap-2">
+                    <span className="text-muted tabular">{i + 1}.</span>
+                    <span>{x.action} <span className="text-muted">· {x.owner}</span></span>
+                    <span className="tabular font-semibold">+{x.adds_pts.toFixed(1)} pts</span>
+                  </li>))}
+              </ol>
+              <div className="mt-3 flex items-center gap-3">
+                <button data-burst onClick={() => onTick(b.actions.map((x) => x.key))}
+                  className="rounded-md border border-hair bg-card px-3 py-1.5 text-[16px] hover:bg-neutral-soft">Tick these {b.actions.length} in the list</button>
+                <span className="text-[14px] text-muted">Chosen from the {b.candidates} actions whose points were worked out exactly.</span>
+              </div>
+            </>
+          )}</Gate>
+        )}
+      </CardContent>
+    </Card>
   )
 }

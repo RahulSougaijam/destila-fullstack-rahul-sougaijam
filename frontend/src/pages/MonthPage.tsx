@@ -1,13 +1,12 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Badge, ScoreBadge } from "@/components/ui/badge"
 import { Flow, type FlowSel } from "@/components/Flow"
 import { Chevron, Gate, Legend, SectionTitle, useScope } from "@/components/common"
 import { RangeBar, Trend } from "@/components/Charts"
 import { ActionSummary, Deadline, pointsText } from "@/components/ActionWhy"
-import { q, useApi, type ChaseItem, type ChaseResp, type FlowResp, type ForecastResp, type Rollup, type ScoreResp, type SinceResp, type TrendResp } from "@/lib/api"
+import { q, useApi, type ChaseItem, type ChaseResp, type FlowResp, type ForecastResp, type Rollup, type ScoreResp, type SinceResp, type TrendResp, type WatchOutsResp } from "@/lib/api"
 import { BAND_CLASS, MONTH_NAME, band, dayLabel, money, pct, pct1, points, shortDate, units } from "@/lib/format"
 
 export function MonthPage() {
@@ -19,11 +18,11 @@ export function MonthPage() {
         <div className="flex flex-col gap-6">
           <ScoreBlock s={s} />
           {s.headline.plan_status === "draft" && !s.headline.final && <StartNow />}
-          {!s.headline.final && <FlowSection />}
           <div className={`grid grid-cols-1 gap-6 ${s.headline.final ? "" : "lg:grid-cols-2"}`}>
             {!s.headline.final && <Causes s={s} />}
             <Calendar final={s.headline.final} />
           </div>
+          {!s.headline.final && <FlowSection />}
         </div>
       )}
     </Gate>
@@ -65,6 +64,7 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
               gapPts={s.backtest_note ? (s.backtest_note.actual - s.backtest_note.predicted) * 100 : null}
               gapLabel={s.backtest_note ? `November's forecast ended up ${((s.backtest_note.actual - s.backtest_note.predicted) * 100).toFixed(1)} points too low; this is the same gap from today's number.` : undefined} />
           )}
+          {!h.final && <WatchOuts name={name} />}
           {h.excluded.length > 0 && (
             <p className="mt-1 text-[15px] text-muted">
               Left out of the score: {h.excluded.map((x) => `${x.so_id} (${x.reason.toLowerCase()}, ${x.units} units)`).join(", ")}
@@ -91,6 +91,64 @@ function ScoreBlock({ s }: { s: ScoreResp }) {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** What the month average can hide: lines under the score, from the same run. */
+function WatchOuts({ name }: { name: string }) {
+  const { month, asOf } = useScope()
+  const w = useApi<WatchOutsResp>(q("/api/watch-outs", { month, as_of: asOf }))
+  const [showAll, setShowAll] = useState(false)
+  if (w.status !== "ok") return null
+  const { critical_orders: crit, biggest_customer: big, approver: ap } = w.data
+  const more = (w.data.critical_orders_total ?? crit.length) - crit.length
+  const rows: ReactNode[] = []
+  if (crit.length) rows.push(
+    <li key="crit" className="text-risk">
+      <b className="font-semibold">Will almost surely not be built in {name}:</b>{" "}
+      {crit.map((o, i) => (
+        <span key={o.so_id}>{i > 0 && ", "}
+          <Link to={`/orders/${o.so_id}?month=${month}&as_of=${asOf}`} className="underline">{o.so_id}</Link>
+          {" "}({o.customer}, {money("month", o.value_at_risk)} at risk, {pct(o.score)})</span>))}
+      {more > 0 && ` and ${more} more`}
+    </li>)
+  if (big && big.share_of_plan >= 0.2) rows.push(
+    <li key="big">
+      <b className="font-semibold">Biggest customer:</b> {big.customer} is {pct(big.share_of_plan)} of {name}'s plan, with{" "}
+      {money("month", big.value_at_risk)} at risk ({pct(big.score)} will get built){big.also_biggest_risk ? ", the biggest risk too" : ""}.
+    </li>)
+  if (ap && ap.is_top_owner && ap.actions >= ap.total_actions / 2) rows.push(
+    <li key="ap">
+      <b className="font-semibold">One approver:</b> {ap.owner} owns {ap.actions} of {ap.total_actions} chase actions;{" "}
+      {money("month", ap.value)} waits on {ap.pos_waiting} PO approvals{ap.over_60_days > 0 ? `, ${ap.over_60_days} of them over 60 days (longest ${Math.round(ap.longest_days)})` : ""}.
+    </li>)
+  const slow = w.data.slowing.filter((x) => x.holds_back >= 1e6)      // ₹10 L+ held back this month
+  if (slow.length) rows.push(
+    <li key="slow">
+      <b className="font-semibold">Getting slower:</b>{" "}
+      {slow.slice(0, 3).map((x, i) => (
+        <span key={x.vendor_id}>{i > 0 && "; "}{x.supplier} delivered {pct(x.older_share)} → {pct(x.recent_share)} of PO lines within {x.horizon_days} days
+          {" "}({money("month", x.holds_back)} held back)</span>))}.
+      <span className="text-muted"> Recent = approved in the last 2 months. The forecast uses all their history, so it may be too hopeful for them.</span>
+    </li>)
+  const ev = w.data.evidence
+  if (ev) rows.push(
+    <li key="ev" className="text-muted">
+      <b className="font-semibold text-ink">How sure:</b> of the {money("month", ev.total)} held back by parts,{" "}
+      {pct(ev.high ?? 0)} is timed from each supplier's or buyer's own history, {pct(ev.low ?? 0)} from similar suppliers,{" "}
+      {pct(ev.stale ?? 0)} from how very old POs went, and {pct(ev.none ?? 0)} is counted as not arriving (waiting longer than anything on record).
+    </li>)
+  if (!rows.length) return null
+  const SHOW = 3                                  // the 3 most important (rows are in that order); the rest on request
+  const hidden = rows.length - SHOW
+  return (
+    <ul className="mt-3 flex flex-col gap-1.5 border-t border-hair pt-3 text-[16px] leading-snug">
+      {showAll || hidden <= 0 ? rows : rows.slice(0, SHOW)}
+      {hidden > 0 && (
+        <li><button onClick={() => setShowAll((v) => !v)} className="text-[15px] text-muted underline hover:text-ink">
+          {showAll ? "less" : `more (${hidden})`}</button></li>
+      )}
+    </ul>
   )
 }
 
@@ -142,6 +200,30 @@ function TrendBlock({ month, asOf, title }: { month: string; asOf: string; title
       <div className="label mb-1">{title}</div>
       <Trend points={tr.data.points} />
       {tr.data.still_working_out.length > 0 && <div className="text-[14px] text-muted">More weekly dates are still being worked out.</div>}
+      <SamePointLastMonth month={month} asOf={asOf} />
+    </div>
+  )
+}
+
+const PREV_MONTH: Record<string, string> = { "2026-11": "2026-10", "2026-12": "2026-11", "2027-01": "2026-12" }
+
+/** "At the same point in November: 33% on 15 Nov; it ended 50% built." Only dates known on the as-of date. */
+function SamePointLastMonth({ month, asOf }: { month: string; asOf: string }) {
+  const prev = PREV_MONTH[month]
+  const day = Number(asOf.slice(8, 10))
+  const inMonth = asOf >= `${month}-01`
+  // same day of the previous month (clamped to its length); only meaningful once this month has started
+  const last = prev ? new Date(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)), 0).getDate() : 0
+  const same = prev ? `${prev}-${String(Math.min(day, last)).padStart(2, "0")}` : null
+  const tr = useApi<TrendResp>(prev && inMonth && same ? q("/api/trend", { month: prev, as_of: same }) : null)
+  const fc = useApi<ForecastResp>(prev && inMonth ? q("/api/forecast-check", { month: prev, as_of: asOf }) : null)
+  if (!prev || !inMonth || tr.status !== "ok" || !tr.data.points.length) return null
+  const p = tr.data.points[tr.data.points.length - 1]
+  const pname = MONTH_NAME[prev] ?? prev
+  const ended = fc.status === "ok" && fc.data.actual != null ? `; it ended ${pct(fc.data.actual)} built` : ""
+  return (
+    <div className="mt-1 text-[15px] text-muted">
+      Same point in {pname}: the forecast was {pct(p.score_month)} on {shortDate(p.as_of)}{ended}.
     </div>
   )
 }
@@ -315,47 +397,48 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
   )
 }
 
-// ------------------------------------------------------------------ what holds it back
-/** Axis label that wraps onto more lines instead of being cut off (e.g. "Stock taken by earlier lines or rejects"). */
-function WrapTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value: string } }) {
-  const words = String(payload?.value ?? "").split(" ")
-  const lines: string[] = []
-  for (const w of words) {
-    const last = lines[lines.length - 1]
-    if (last && (last + " " + w).length <= 22) lines[lines.length - 1] = last + " " + w
-    else lines.push(w)
-  }
-  const lh = 18
-  return (
-    <text x={x - 6} y={y - ((lines.length - 1) * lh) / 2} textAnchor="end" dominantBaseline="central" fontSize={16} fill="#1a1a1a">
-      {lines.map((l, i) => <tspan key={i} x={x - 6} dy={i === 0 ? 0 : lh}>{l}</tspan>)}
-    </text>
-  )
-}
-
+// ------------------------------------------------------------------ what holds it back (waterfall)
+/** Plan ₹ at the top, each cause taken off in turn, what will get built at the bottom.
+ *  The causes add up exactly to the value at risk, so the steps meet. Rust = parts, grey = not about parts. */
 function Causes({ s }: { s: ScoreResp }) {
-  const rows = s.causes.filter((c) => c.value >= 5e4).sort((a, b) => b.value - a.value)
-  const total = s.headline.value_at_risk_month
-  const fill = (cause: string) => (cause === "execution" || cause === "other" ? "#b9b8b4" : "#c2603a")
+  const h = s.headline
+  const name = MONTH_NAME[h.month] ?? h.month
+  const causes = s.causes.filter((c) => c.value >= 5e4).sort((a, b) => b.value - a.value)
+  const total = h.value_at_risk_month
+  const plan = h.planned_value || 1
+  const parts = (cause: string) => !(cause === "execution" || cause === "other" || cause === "not_built")
+  type Step = { key: string; label: string; from: number; to: number; kind: "total" | "parts" | "other"; value: number }
+  const steps: Step[] = [{ key: "plan", label: `${name} plan`, from: 0, to: plan, kind: "total", value: plan }]
+  let left = plan
+  for (const c of causes) {
+    steps.push({ key: c.cause, label: c.label, from: left - c.value, to: left, kind: parts(c.cause) ? "parts" : "other", value: c.value })
+    left -= c.value
+  }
+  steps.push({ key: "built", label: "Will get built", from: 0, to: h.exp_value_month, kind: "total", value: h.exp_value_month })
+  const color = { total: "#3d3d3d", parts: "#c2603a", other: "#b9b8b4" }
   return (
     <Card>
       <CardHeader>
-        <SectionTitle right={<span className="text-[17px] font-semibold">{money("month", total)} at risk in {MONTH_NAME[s.headline.month] ?? s.headline.month}</span>}>What holds it back</SectionTitle>
+        <SectionTitle right={<span className="text-[17px] font-semibold">{money("month", total)} at risk in {name}</span>}>What holds it back</SectionTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <div style={{ height: Math.max(80, rows.length * 52) }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 90, top: 0, bottom: 0 }} barCategoryGap={10}>
-              <XAxis type="number" hide domain={[0, Math.max(...rows.map((r) => r.value), 1)]} />
-              <YAxis type="category" dataKey="label" width={210} tickLine={false} axisLine={false} tick={<WrapTick />} />
-              <Bar dataKey="value" radius={[3, 3, 3, 3]} isAnimationActive={false}>
-                {rows.map((r) => <Cell key={r.cause} fill={fill(r.cause)} />)}
-                <LabelList dataKey="value" position="right" formatter={(v) => money("cause", Number(v))} style={{ fontSize: 16, fill: "#1a1a1a", fontWeight: 600 }} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+        <div className="flex flex-col gap-1.5">
+          {steps.map((st) => (
+            <div key={st.key} className="grid grid-cols-[170px_1fr_76px] items-center gap-3">
+              <div className={`text-[16px] leading-tight ${st.kind === "total" ? "font-semibold" : ""}`}>{st.label}</div>
+              <div className="relative h-7">
+                <div className="absolute inset-y-0 rounded-[3px]"
+                  style={{ left: `${(st.from / plan) * 100}%`, width: `max(2px, ${((st.to - st.from) / plan) * 100}%)`, background: color[st.kind] }} />
+              </div>
+              <div className={`text-right text-[16px] tabular ${st.kind === "total" ? "font-semibold" : ""}`}>
+                {st.kind === "total" ? "" : "−"}{money("cause", st.value)}
+              </div>
+            </div>
+          ))}
         </div>
-        <p className="mt-2 text-[14px] text-muted">These add up to the {money("month", total)} at risk in {MONTH_NAME[s.headline.month] ?? s.headline.month}. Rust = held back by parts, grey = not about parts.</p>
+        <p className="mt-3 text-[14px] text-muted">
+          {name}'s plan {money("month", plan)}, minus each cause, leaves {money("month", h.exp_value_month)} that will get built. The causes add up to the {money("month", total)} at risk. Rust = held back by parts, grey = not about parts.
+        </p>
       </CardContent>
     </Card>
   )
@@ -375,11 +458,15 @@ function Calendar({ final }: { final: boolean }) {
           const lead = (first.getDay() + 6) % 7
           const n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
           const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)]
-          return (
-            <>
-              <div className="grid grid-cols-7 gap-1.5">
-                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => <div key={w} className="text-[14px] text-muted">{w}</div>)}
-                {cells.map((day, i) => {
+          while (cells.length % 7) cells.push(null)
+          const iso = (day: number) => `${month}-${String(day).padStart(2, "0")}`
+          // share of each calendar week's plan value that will get built (shows a back-loaded month)
+          const week = (row: number) => {
+            const ds = cells.slice(row * 7, row * 7 + 7).filter((x): x is number => x != null).map((x) => by.get(iso(x))).filter(Boolean) as Rollup[]
+            const pv = ds.reduce((a, x) => a + x.planned_value, 0)
+            return pv > 0 ? ds.reduce((a, x) => a + x.exp_value_month, 0) / pv : null
+          }
+          const cell = (day: number | null, i: number) => {
                   if (day == null) return <div key={`e${i}`} />
                   const iso = `${month}-${String(day).padStart(2, "0")}`
                   const r = by.get(iso)
@@ -393,6 +480,18 @@ function Calendar({ final }: { final: boolean }) {
                       <div className="text-[18px] font-semibold leading-tight tabular">{pct(r.score_month)}</div>
                     </Link>
                   )
+          }
+          return (
+            <>
+              <div className="grid grid-cols-[repeat(7,minmax(0,1fr))_64px] gap-1.5">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Week"].map((w) => <div key={w} className={`text-[14px] text-muted ${w === "Week" ? "font-semibold" : ""}`}>{w}</div>)}
+                {cells.flatMap((day, i) => {
+                  const wk = i % 7 === 6 ? (() => { const v = week(Math.floor(i / 7)); return (
+                    <div key={`w${i}`} className={`min-h-[54px] rounded-md border-2 px-2 py-1 ${v == null ? "border-transparent" : `border-hair ${BAND_CLASS[band(v)].text}`}`}>
+                      <div className="text-[14px] text-muted">week</div>
+                      <div className="text-[18px] font-semibold leading-tight tabular">{v == null ? "" : pct(v)}</div>
+                    </div>) })() : null
+                  return [cell(day, i), wk].filter(Boolean)
                 })}
               </div>
               <Legend className="mt-3" past={final} />

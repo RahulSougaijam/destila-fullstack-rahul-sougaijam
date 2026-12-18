@@ -19,6 +19,7 @@ CAUSES = [  # (code, label shown on the "what holds it back" bar)
     ("supplier", "Waiting on supplier"),
     ("approval", "Awaiting PO approval"),
     ("no_po", "No PO raised"),
+    ("no_po_topup", "PO raised for too little"),
     ("bom", "BOM not approved"),
     ("quality_check", "In quality check"),
     ("other", "Stock taken by earlier lines or rejects"),
@@ -28,12 +29,23 @@ CAUSES = [  # (code, label shown on the "what holds it back" bar)
 KIND_TO_CAUSE = {"with_supplier": "supplier", "awaiting_approval": "approval", "no_po": "no_po", "in_qc": "quality_check"}
 
 
-def _cause_of(sid: str, src: dict) -> str:
+def _ordered_pos(run: Run) -> dict:
+    """(order, part) -> PO ids raised for it, as known on the as-of date. A "no PO" need on a pair that
+    already has a PO is a top-up: it was ordered, but for too little."""
+    k = run.k
+    m = k.pol.merge(k.po[["po_id", "so_id"]], on="po_id")
+    return {key: sorted(g.po_id.unique()) for key, g in m.groupby(["so_id", "rm_code"])}
+
+
+def _cause_of(sid: str, src: dict, ordered: dict | None = None) -> str:
     if sid.startswith("BOM:"):
         return "bom"
     if sid.startswith("OTHER:"):
         return "other"
-    return KIND_TO_CAUSE[src[sid].kind]
+    s = src[sid]
+    if s.kind == "no_po" and ordered and (s.so_id, s.rm_code) in ordered:
+        return "no_po_topup"
+    return KIND_TO_CAUSE[s.kind]
 
 
 def result_rows(run: Run, res: dict, chase: pd.DataFrame) -> dict[str, pd.DataFrame | dict]:
@@ -44,6 +56,7 @@ def result_rows(run: Run, res: dict, chase: pd.DataFrame) -> dict[str, pd.DataFr
     me_off = _offset(run.month_end, run.as_of)
     blame = res["blame"]
     src = {s.sid: s for s in run.sources}
+    ordered = _ordered_pos(run)
 
     # ---- lines ----
     L = res["lines"].copy()
@@ -87,13 +100,14 @@ def result_rows(run: Run, res: dict, chase: pd.DataFrame) -> dict[str, pd.DataFr
                      "owner": people.get(s.owner_id, s.owner_id), "qty": s.qty,
                      "p_by_month_end": float((s.usable <= me_off).mean()), "likely_usable_date": likely,
                      "confidence": s.confidence, "holds_back": blame.get(s.sid, 0.0),
-                     "detail": json.dumps(s.detail, default=str)})
+                     "detail": json.dumps({**s.detail, **({"existing_pos": ordered[(s.so_id, s.rm_code)]}
+                                          if s.kind == "no_po" and (s.so_id, s.rm_code) in ordered else {})}, default=str)})
     sources = pd.DataFrame(srow)
 
     # ---- causes (add up exactly to value at risk) ----
     tot = {c: 0.0 for c, _ in CAUSES}
     for sid, v in blame.items():
-        tot[_cause_of(sid, src)] += v
+        tot[_cause_of(sid, src, ordered)] += v
     tot["execution"] = res["headline"]["value_at_risk_execution"]
     tot["not_built"] = res["headline"]["value_not_built"]
     causes = pd.DataFrame([{"cause": c, "label": lab, "value": tot[c], "sort_order": i} for i, (c, lab) in enumerate(CAUSES)])
@@ -107,6 +121,12 @@ def result_rows(run: Run, res: dict, chase: pd.DataFrame) -> dict[str, pd.DataFr
     # ---- chase ----
     ch = chase.rename(columns={"value": "holds_back", "confidence": "confidence"}).copy()
     ch["supplier_orders"] = ch.supplier.map(lambda v: len(sup_orders.get(v, ())) if v else None)
+    for i, r in ch[ch.kind == "no_po"].iterrows():        # top-ups: say which PO was too small
+        pos = ordered.get(tuple(r.key.split(":")[1:3]))
+        if pos:
+            had = ", ".join(pos[:2]) + (f" +{len(pos) - 2}" if len(pos) > 2 else "")
+            ch.at[i, "action"] = f"Raise a top-up PO for {r.parts} for {r.so_id} (supplier {r.supplier})"
+            ch.at[i, "why"] = f"Ordered too little: {had} does not cover the plan"
     ch["sids"] = ch.sids.map(lambda x: json.dumps(list(x)) if isinstance(x, (list, tuple)) else json.dumps([]))
     ch = ch[["rank", "key", "kind", "action", "owner", "so_id", "po_id", "supplier", "parts", "gain_pts", "gain_value",
              "holds_back", "p_in_time", "confidence", "why", "what_if", "need_date", "decide_by", "deadline",

@@ -8,6 +8,7 @@ so the screens can show a friendly message and ask again; never an error or a bl
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -17,7 +18,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import data_quality, db, inbox, store, verify
+from . import signals, data_quality, db, inbox, store, verify
 from .engine import config
 from .engine.score import _overrides
 from .service import FORECAST_FROM, MONTH_NAME, MONTHS, TODAY, NotReady, Service
@@ -289,6 +290,61 @@ def create_app(service: Service | None = None) -> FastAPI:
         with conn() as c:
             return {"products": store.rollup(c, r, "product", where, tuple(params))}
 
+    @app.get("/api/watch-outs")
+    def watch_outs(as_of: str = DEFAULT_AS_OF, month: str = DEFAULT_MONTH):
+        """Plain lines under the score for what the month average can hide. All from the stored run; nothing new
+        is simulated: orders that will almost surely not be built, the biggest customer's share and risk, and
+        one approver holding most of the chase list."""
+        r = rid(as_of, month)
+        with conn() as c:
+            h = headline(c, r)
+            orders = store.rollup(c, r, "order")
+            custs = store.rollup(c, r, "customer")
+            owners = store._dicts(c, "SELECT owner, COUNT(*) AS actions FROM app.run_chase WHERE run_id=%s "
+                                     "GROUP BY owner ORDER BY COUNT(*) DESC", (r,))
+            appr = c.execute(
+                "SELECT owner, COUNT(DISTINCT po_id), COALESCE(SUM(holds_back), 0), "
+                "COUNT(DISTINCT po_id) FILTER (WHERE (detail->>'waiting_days')::float > 60), "
+                "MAX((detail->>'waiting_days')::float) "
+                "FROM app.run_source WHERE run_id=%s AND kind='awaiting_approval' GROUP BY owner "
+                "ORDER BY 3 DESC LIMIT 1", (r,)).fetchone()
+            held_by_vendor = c.execute("SELECT vendor_id, SUM(holds_back) FROM app.run_source WHERE run_id=%s "
+                                       "AND vendor_id IS NOT NULL GROUP BY vendor_id", (r,)).fetchall()
+            evidence = c.execute("SELECT COALESCE(confidence, 'none'), SUM(holds_back) FROM app.run_source "
+                                 "WHERE run_id=%s GROUP BY 1", (r,)).fetchall()
+        out: dict = {"final": bool(h.get("final")), "critical_orders": [], "biggest_customer": None, "approver": None,
+                     "slowing": [], "evidence": None}
+        if h.get("final"):
+            return out
+        # suppliers getting slower (data known on the as-of date), with what each holds back this month
+        a_iso, _ = svc.validate(as_of, month)
+        held = {v: x for v, x in held_by_vendor}
+        out["slowing"] = [{**x, "holds_back": held.get(x["vendor_id"], 0.0)} for x in signals.supplier_slowing(svc.tables, a_iso)]
+        # how much of the value held back by parts rests on each kind of evidence (P6 / P20)
+        tot = sum(v for _, v in evidence) or 0.0
+        if tot > 0:
+            out["evidence"] = {"total": tot, **{lvl: v / tot for lvl, v in evidence}}
+        planned = h["planned_value"] or 1.0
+        # orders that will almost surely miss the month (under 10%) and carry a real share of it (2%+ of plan value)
+        crit = [o for o in orders if o["score_month"] < 0.10 and o["value_at_risk"] >= 0.02 * planned]
+        crit.sort(key=lambda o: -o["value_at_risk"])
+        out["critical_orders"] = [{"so_id": o["key"], "customer": o.get("customer"), "score": o["score_month"],
+                                   "value_at_risk": o["value_at_risk"], "planned_value": o["planned_value"]} for o in crit[:3]]
+        out["critical_orders_total"] = len(crit)
+        if custs:
+            big = max(custs, key=lambda x: x["planned_value"])
+            riskiest = max(custs, key=lambda x: x["value_at_risk"])
+            out["biggest_customer"] = {"customer": big["key"], "share_of_plan": big["planned_value"] / planned,
+                                       "value_at_risk": big["value_at_risk"], "score": big["score_month"],
+                                       "also_biggest_risk": big["key"] == riskiest["key"]}
+        total_actions = sum(o["actions"] for o in owners)
+        if appr and owners and total_actions:
+            top = owners[0]
+            out["approver"] = {"owner": appr[0], "pos_waiting": appr[1], "value": appr[2], "over_60_days": appr[3],
+                               "longest_days": appr[4], "actions": next((o["actions"] for o in owners if o["owner"] == appr[0]), 0),
+                               "total_actions": total_actions, "is_top_owner": top["owner"] == appr[0]}
+        return out
+
     @app.get("/api/customers")
     def customers(as_of: str = DEFAULT_AS_OF, month: str = DEFAULT_MONTH):
         r = rid(as_of, month)
@@ -498,6 +554,57 @@ def create_app(service: Service | None = None) -> FastAPI:
                 "change_pts_month": (h["score_month"] - base["score_month"]) * 100,
                 "change_pts_date": (h["score_date"] - base["score_date"]) * 100,
                 "sources_changed": sorted(overrides)}
+
+    # ------------------------------------------------------------------ best set of actions
+    best_jobs: dict = {}
+    best_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="best")
+
+    def _best_set(a: str, m: str, n: int) -> dict:
+        """Greedy: add, one at a time, the action that raises the month score most *together with* those
+        already picked (a real re-run each time, same simulated futures), up to n actions. Candidates are
+        the actions whose points were worked out exactly (the top 40)."""
+        run, base, _ = svc.live_run(a, m)
+        r = svc.run_id(a, m)
+        with conn() as c:
+            cand = store._dicts(c, "SELECT key, kind, sids, gain_pts, action, owner, so_id FROM app.run_chase "
+                                   "WHERE run_id=%s AND gain_pts IS NOT NULL AND gain_pts > 0 ORDER BY rank", (r,))
+        ov = {x["key"]: _overrides(run, x["kind"], json.loads(x["sids"] or "[]")) for x in cand}
+        picked, current, score = [], {}, base["score_month"]
+        for _ in range(n):
+            best = None
+            for x in cand:
+                if x["key"] in {p["key"] for p in picked}:
+                    continue
+                sc = run.simulate({**current, **ov[x["key"]]}, attribute=False)["headline"]["score_month"]
+                if best is None or sc > best[1]:
+                    best = (x, sc)
+            if best is None or (best[1] - score) * 100 < 0.05:      # nothing left that adds a real gain
+                break
+            x, sc = best
+            current.update(ov[x["key"]])
+            picked.append({"key": x["key"], "action": x["action"], "owner": x["owner"], "so_id": x["so_id"],
+                           "adds_pts": (sc - score) * 100, "alone_pts": x["gain_pts"], "total_pts": (sc - base["score_month"]) * 100})
+            score = sc
+        return {"as_of": a, "month": m, "base": base["score_month"], "after": score, "actions": picked,
+                "gain_pts": (score - base["score_month"]) * 100,
+                "alone_sum_pts": sum(p["alone_pts"] for p in picked), "candidates": len(cand)}
+
+    @app.get("/api/best-set")
+    def best_set(as_of: str = DEFAULT_AS_OF, month: str = DEFAULT_MONTH, n: int = 5):
+        a, m = svc.validate(as_of, month)
+        n = max(1, min(int(n), 10))
+        svc.run_id(a, m)                                    # 202 until the base run exists
+        key = (a, m, n, config.ENGINE_VERSION, svc.data_hash)
+        job = best_jobs.get(key)
+        if job is None:
+            job = best_jobs[key] = best_pool.submit(_best_set, a, m, n)
+        if not job.done():
+            raise NotReady(f"Picking the best {n} actions together: re-running the month for each choice (about 30 seconds)...",
+                           svc.progress())
+        if job.exception() is not None:
+            best_jobs.pop(key, None)
+            raise job.exception()
+        return job.result()
 
     # ------------------------------------------------------------------ data issues, back-test
     @app.get("/api/flags")

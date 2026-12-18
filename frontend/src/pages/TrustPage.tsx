@@ -20,6 +20,7 @@ export function TrustPage() {
   const oct = useApi<ForecastResp>(q("/api/forecast-check", { month: "2026-10", as_of: "2026-12-15" }))
   return (
     <div className="flex flex-col gap-6">
+      <TrustHeadline />
       <DidItWork month="2026-12" />
       <DidItWork month="2026-11" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -100,6 +101,25 @@ export function TrustPage() {
 /** The chase list from the start of the month, checked against what the data showed by the as-of date.
  *  Nothing is marked by hand: an action counts as done only if data known by then shows it.
  *  On or before the list's own date there is nothing to check yet. */
+/** One line above everything: did acting on the chase list help? (latest month that can be checked) */
+function TrustHeadline() {
+  const { asOf } = useScope()
+  const dec = useApi<DidItWorkResp>(q("/api/did-it-work", { month: "2026-12", as_of: asOf }))
+  const nov = useApi<DidItWorkResp>(q("/api/did-it-work", { month: "2026-11", as_of: asOf }))
+  const checked = (st: typeof dec) => (st.status === "ok" && st.data.status === "checked" ? st.data : null)
+  const data = checked(dec) ?? checked(nov)
+  if (!data) return null
+  const a = data.orders_acted_on, n = data.orders_not_acted_on
+  if (a.avg_change_pts == null || n.avg_change_pts == null) return null
+  const moved = (v: number, unit = "") => `${v >= 0 ? "rose" : "fell"} ${Math.round(Math.abs(v))}${unit}`
+  return (
+    <div className="rounded-xl border border-hair bg-card px-5 py-4 text-[20px] leading-snug">
+      <b className="font-semibold">Orders that got action {moved(a.avg_change_pts, " points")}. Orders left alone {moved(n.avg_change_pts)}.</b>
+      <span className="text-[16px] text-muted"> ({shortDate(data.from)} to {shortDate(data.final ? data.to : data.as_of)}, from the data, not the forecast)</span>
+    </div>
+  )
+}
+
 function DidItWork({ month }: { month: string }) {
   const { asOf } = useScope()
   const d = useApi<DidItWorkResp>(q("/api/did-it-work", { month, as_of: asOf }))

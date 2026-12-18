@@ -136,8 +136,8 @@ def test_numbers_agree_everywhere(client):
         assert sum(x["exp_value_month"] for x in rows) == pytest.approx(head["exp_value_month"], rel=1e-9), path
         assert sum(x["planned_value"] for x in rows) == pytest.approx(head["planned_value"], rel=1e-9), path
     assert sum(c["value"] for c in h["causes"]) == pytest.approx(head["value_at_risk_month"], rel=1e-9)
-    assert [c["label"] for c in h["causes"]][:5] == ["Waiting on supplier", "Awaiting PO approval", "No PO raised",
-                                                     "BOM not approved", "In quality check"]
+    assert [c["label"] for c in h["causes"]][:6] == ["Waiting on supplier", "Awaiting PO approval", "No PO raised",
+                                                     "PO raised for too little", "BOM not approved", "In quality check"]
     # the engine run directly gives the same headline
     from app.engine.score import score
     direct = score(load(DATA), "2026-12-15", "2026-12")["headline"]
@@ -207,7 +207,7 @@ def test_flow_by_customer_agrees_with_other_screens(client):
     assert sum(sum(s["customers"].values()) for s in f["suppliers"]) == pytest.approx(sup_total, rel=1e-9)
     h = _get_ready(client, "/api/score").json()
     by_cause = {c["cause"]: c["value"] for c in h["causes"]}
-    parts_total = sum(v for k, v in by_cause.items() if k in ("supplier", "approval", "no_po", "quality_check"))
+    parts_total = sum(v for k, v in by_cause.items() if k in ("supplier", "approval", "no_po", "no_po_topup", "quality_check"))
     assert sup_total == pytest.approx(parts_total, rel=1e-9)   # flow = the part-related causes, nothing else
 
 
@@ -294,6 +294,18 @@ def test_trend_lists_every_worked_out_date_in_order(client):
     assert dates == sorted(dates)
     today = _get_ready(client, "/api/score").json()["headline"]["score_month"]
     assert tr["points"][-1]["score_month"] == pytest.approx(today)        # same number as the top of the page
+
+
+def test_no_po_is_split_into_top_ups_and_never_ordered(client):
+    """A need on an (order, part) that already has a PO is a top-up ("ordered too little"), not a missing PO."""
+    h = _get_ready(client, "/api/score?month=2026-12&as_of=2026-12-15").json()
+    by = {c["cause"]: c["value"] for c in h["causes"]}
+    assert by["no_po_topup"] > 0 and by["no_po"] > 0
+    items = _get_ready(client, "/api/chase?month=2026-12&as_of=2026-12-15&kinds=no_po&limit=500").json()["items"]
+    top = [i for i in items if i["action"].startswith("Raise a top-up PO")]
+    new = [i for i in items if i["action"].startswith("Raise a PO")]
+    assert top and new and len(top) + len(new) == len(items)
+    assert all(i["why"].startswith("Ordered too little: PO-") for i in top)
 
 
 def test_trend_stops_at_the_as_of_date(client):

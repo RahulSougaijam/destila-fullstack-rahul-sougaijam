@@ -202,3 +202,19 @@ Changes made **before** the back-test (from the engine self-review, not tuned on
 - **One complete month.** November is the only month that can be checked on the headline measure. December can only be checked on its first half and on the planned-date measure.
 - **Order status and BOM status are 15 Dec values** with no dates. Checked: they do not touch November's lines.
 - **Simulation noise:** about 0.2 points standard deviation between seeds. Differences under ~0.5 points are noise. The differences above (5-12 points) are not.
+
+## Should recent POs count more? (supplier drift check, no engine change)
+
+An outside review measured some suppliers as slower lately (median lead time of POs raised Jul-Sep vs Oct-Nov: Shree Ram Glass 7.5 → 13.5 days, Patel 9 → 13, Pearl River 5.5 → 8) and suggested weighting recent POs more in the supplier curves.
+
+**The fair comparison.** A median of *delivered* lines drops the lines still open, and recent open lines are the slow ones. So the check uses the share of PO lines delivered within 10 days of approval, counting only lines approved at least 10 days before the as-of date: recent = approved in the 60 days before that, older = earlier. Data known on each date only.
+
+| As of | Slower by 15+ points | Faster by 15+ points |
+|---|---|---|
+| 1 Nov | Sunrise Glass (54% → 21%), Patel (59% → 38%), Jyoti Burners (60% → 33%) | Kiran, Neelkanth, Eastline Glass, Shenzhen Brightway |
+| 1 Dec | Sunrise Glass (44% → 26%), Shree Ram Glass (62% → 44%) | Kiran, Neelkanth, Trimurti, Eastline Glass, Shenzhen Brightway |
+| 15 Dec | Hind Coil (85% → 38%), Shree Ram Glass (67% → 27%), Kaveri Gas Valves (62% → 47%) | Vardhan, Kiran, Neelkanth, Trimurti |
+
+**What it shows.** There is no general slowdown: on every date about as many suppliers got faster as slower, and the slow list changes from date to date (Patel is slower on 1 Nov, not on 1 Dec or 15 Dec). Weighting recent POs would help for a few suppliers and hurt for as many. It would also push the wrong way on the known gap: the forecast is already **cautious** in-month (November 10.3 points under), and weighting towards the suppliers that slowed makes it more cautious.
+
+**Decision.** The engine is not changed (same rule as before: change it only if a month not used to find the pattern shows it too, and this does not hold steadily even in the months that were looked at). Instead the Month page shows a **"Getting slower"** alert for suppliers with a 15+ point drop that hold back ₹10 L+ this month, saying the forecast still uses all their history. Code: `backend/app/signals.py`, tested to use only data known on the as-of date (`tests/test_signals.py`).

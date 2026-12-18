@@ -126,3 +126,16 @@ export async function post<T>(url: string, body: unknown): Promise<{ ok: true; d
   if (!r.ok) return { ok: false, working: false, message: j.message ?? `Something went wrong (${r.status}).` }
   return { ok: true, data: j as T }
 }
+
+export type WatchOutsResp = { final: boolean
+  critical_orders: { so_id: string; customer: string; score: number; value_at_risk: number; planned_value: number }[]
+  critical_orders_total?: number
+  biggest_customer: { customer: string; share_of_plan: number; value_at_risk: number; score: number; also_biggest_risk: boolean } | null
+  approver: { owner: string; pos_waiting: number; value: number; over_60_days: number; longest_days: number
+    actions: number; total_actions: number; is_top_owner: boolean } | null
+  slowing: { vendor_id: string; supplier: string; horizon_days: number; recent_share: number; older_share: number
+    recent_lines: number; older_lines: number; holds_back: number }[]
+  evidence: { total: number; high?: number; low?: number; stale?: number; none?: number } | null }
+
+export type BestSetResp = { as_of: string; month: string; base: number; after: number; gain_pts: number; alone_sum_pts: number
+  candidates: number; actions: { key: string; action: string; owner: string; so_id: string | null; adds_pts: number; alone_pts: number; total_pts: number }[] }

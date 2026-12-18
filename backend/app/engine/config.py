@@ -28,4 +28,4 @@ OWNER_BOM = "P11"           # Tarun Joshi, NPD head
 INF_DAY = 10**6             # "never" in day offsets
 
 # Part of the cache key: bump when the scoring maths change, so stored results are recalculated.
-ENGINE_VERSION = "1.5"   # 1.5: learned rule for POs past every lead time; 1.4: what waiting costs; 1.1: finished months = what was built; 1.2: deadlines, ready dates, supplier spread
+ENGINE_VERSION = "1.5.1"   # 1.5.1: results re-stored for new labels only (top-up POs), numbers unchanged; 1.5: learned rule for POs past every lead time; 1.4: what waiting costs; 1.1: finished months = what was built; 1.2: deadlines, ready dates, supplier spread
