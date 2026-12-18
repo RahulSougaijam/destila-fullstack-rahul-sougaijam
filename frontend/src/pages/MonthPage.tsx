@@ -18,11 +18,11 @@ export function MonthPage() {
         <div className="flex flex-col gap-6">
           <ScoreBlock s={s} />
           {s.headline.plan_status === "draft" && !s.headline.final && <StartNow />}
+          {!s.headline.final && <FlowSection />}
           <div className={`grid grid-cols-1 gap-6 ${s.headline.final ? "" : "lg:grid-cols-2"}`}>
             {!s.headline.final && <Causes s={s} />}
             <Calendar final={s.headline.final} />
           </div>
-          {!s.headline.final && <FlowSection />}
         </div>
       )}
     </Gate>
@@ -114,13 +114,13 @@ function WatchOuts({ name }: { name: string }) {
     </li>)
   if (big && big.share_of_plan >= 0.2) rows.push(
     <li key="big">
-      <b className="font-semibold">Biggest customer:</b> {big.customer} is {pct(big.share_of_plan)} of {name}'s plan, with{" "}
-      {money("month", big.value_at_risk)} at risk ({pct(big.score)} will get built){big.also_biggest_risk ? ", the biggest risk too" : ""}.
+      <b className="font-semibold">Biggest customer:</b> {big.customer} is {pct(big.share_of_plan)} of {name}'s plan value;{" "}
+      {big.score < 0.5 ? "only " : ""}{pct(big.score)} of its own orders will get built ({money("month", big.value_at_risk)} at risk).
     </li>)
   if (ap && ap.is_top_owner && ap.actions >= ap.total_actions / 2) rows.push(
     <li key="ap">
       <b className="font-semibold">One approver:</b> {ap.owner} owns {ap.actions} of {ap.total_actions} chase actions;{" "}
-      {money("month", ap.value)} waits on {ap.pos_waiting} PO approvals{ap.over_60_days > 0 ? `, ${ap.over_60_days} of them over 60 days (longest ${Math.round(ap.longest_days)})` : ""}.
+      {money("month", ap.value)} waits on {ap.pos_waiting} PO approvals{ap.over_60_days > 0 ? `, ${ap.over_60_days} of them over 60 days (longest ${Math.round(ap.longest_days)} days)` : ""}.
     </li>)
   const slow = w.data.slowing.filter((x) => x.holds_back >= 1e6)      // ₹10 L+ held back this month
   if (slow.length) rows.push(
@@ -299,8 +299,13 @@ function FlowSection() {
         <Gate s={flow}>{(f) => {
           if (!f.suppliers.length) return <p className="text-[17px]">Nothing is held back by parts this month.</p>
           const current = sel ?? { kind: "supplier" as const, name: f.suppliers[0].name }
+          const kindWord = { supplier: "supplier", part: "part", customer: "customer" }[current.kind as "supplier" | "part" | "customer"]
           return (
             <>
+              <div className="mb-2 text-[16px]">
+                <b className="font-semibold">Showing:</b> {current.name}{" "}
+                <span className="text-muted">({sel ? kindWord ?? "picked" : "holds back the most"}) · click a supplier, part or customer to change</span>
+              </div>
               <Flow data={f} sel={sel} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[14px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built.</span>
