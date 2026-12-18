@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react"
 import { NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { AnswerBar } from "@/components/AnswerBar"
 import { ScrollManager } from "@/components/Navigation"
@@ -27,7 +28,7 @@ function Header() {
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
         <div className="flex items-center">
           <div className="leading-tight">
-            <div className="text-[14px] font-semibold tracking-wide">PLANTHRU</div>
+            <div onMouseEnter={replaySweep} className="wordmark inline-block text-[22px] font-semibold leading-tight tracking-wide">PLANTHRU</div>
             <div className="text-[14px] text-muted">how much of the plan will get built, and what to chase first</div>
           </div>
         </div>
@@ -56,6 +57,14 @@ function Header() {
       </div>
     </header>
   )
+}
+
+/** Restart the wordmark's colour sweep (only on pointer enter, so leaving does not replay it). */
+function replaySweep(e: MouseEvent<HTMLElement>) {
+  const el = e.currentTarget
+  el.style.animation = "none"
+  void el.offsetWidth                     // let the browser drop the finished animation
+  el.style.animation = ""
 }
 
 export default function App() {
