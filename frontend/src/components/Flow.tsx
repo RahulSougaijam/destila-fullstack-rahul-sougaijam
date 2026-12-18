@@ -5,25 +5,28 @@ import { burstAt, registerAnchor, reducedMotion } from "./Dots"
 
 // Suppliers -> late parts -> our plant -> customers, drawn as dotted paths (after destila.ai's flow).
 // Path thickness = value held back on that path. Colours keep ONE meaning: rust/amber/green only ever
-// show a score band (customer dots, with their % written next to them). Selection is shown in dark
-// grey (darker, bigger, pulsing dots + bold name), never in a band colour, so it can't be misread. Dots part around the
-// cursor; a gentle pulse runs along the selected path; hovering a node previews what it affects in faint dark dots.
-// Reduced motion: drawn still. Click a supplier, the plant or a customer.
+// show a score band (customer dots, with their % written next to them).
+// Resting state (how the chart loads, and what clearing a selection or clicking the plant returns to): supplier
+// threads mid grey, customer threads in their band colour but faded, customer end dots in full band colour.
+// Clicking a supplier, part or customer shows that path at full strength (bigger, pulsing dots + bold name) and
+// fades the rest to light grey: threads into a customer take its band colour; the supplier side is black, or the
+// selected customer's colour when a customer is selected. Clicking the same node again returns to rest.
+// Dots part around the cursor; hovering a node previews its path. Reduced motion: drawn still.
 
 export type FlowSel = { kind: "supplier" | "customer" | "plant"; name: string }
 
-const C = { risk: "#c2603a", warn: "#d29a2c", ok: "#5f9a62", grey: "#c9c8c4", ink: "#1a1a1a", muted: "#555555", sel: "#2b2b2b" }
+const C = { risk: "#c2603a", warn: "#d29a2c", ok: "#5f9a62", grey: "#c9c8c4", mid: "#8f8e89", ink: "#1a1a1a", muted: "#555555" }
 
 type Node = { kind: FlowSel["kind"] | "part"; name: string; label: string; sub?: string; x: number; y: number; color: string }
 
 export function Flow({ data, sel, onSelect, monthLabel }: {
-  data: FlowResp; sel: FlowSel; onSelect: (s: FlowSel) => void; monthLabel: string
+  data: FlowResp; sel: FlowSel | null; onSelect: (s: FlowSel) => void; monthLabel: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const mouse = useRef({ x: -999, y: -999 })
   const hover = useRef<FlowSel | null>(null)   // node under the cursor: its paths get a faint dark preview
   const selRef = useRef(sel)
-  selRef.current = sel
+  selRef.current = sel?.kind === "plant" ? null : sel   // the plant is the resting state, not a selection
   const redrawRef = useRef<() => void>(() => {})
   useEffect(() => redrawRef.current(), [sel])   // still mode only redraws on change
 
@@ -68,8 +71,7 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
     }
 
     const hot = (supplier: string | null, customer: string | null, s: FlowSel | null = selRef.current) => {
-      if (!s) return false
-      if (s.kind === "plant") return true
+      if (!s || s.kind === "plant") return false
       if (s.kind === "supplier") {
         if (customer == null) return supplier === s.name
         return (data.suppliers.find((x) => x.name === s.name)?.customers[customer] ?? 0) > 0
@@ -89,7 +91,9 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
       return [x + (dx / (d || 1)) * push, y + (dy / (d || 1)) * push, 1 + 0.6 * (d / LENS)]
     }
 
-    const path = (a: Node, b: Node, w: number, on: boolean, ph: number, pre = false) => {
+    // on = part of the selected path; pre = hover preview; restCol/restA = how the thread looks in the resting state
+    const path = (a: Node, b: Node, w: number, on: boolean, ph: number, pre: boolean, col: string, restCol: string, restA: number) => {
+      const rest = !selRef.current
       const steps = Math.max(10, Math.floor(Math.hypot(b.x - a.x, b.y - a.y) / 7))
       for (let k = 0; k <= steps; k++) {
         const t = k / steps, u = 1 - t, cx = (a.x + b.x) / 2
@@ -97,20 +101,20 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
         const py = u * u * u * a.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * b.y
         for (let r = 0; r < w; r++) {
           const [lx, ly, g] = lens(px, py + (r - (w - 1) / 2) * 4.2)
-          let s = (on ? 2 : 1.4) * g
+          let s = (on ? 2 : pre && rest ? 1.6 : 1.4) * g
           if (on && !still) s *= 1 + 0.3 * Math.max(0, Math.sin(t * 14 - ph))
-          ctx.globalAlpha = on ? 0.9 : pre ? 0.45 : 0.6
-          ctx.fillStyle = on || pre ? C.sel : C.grey
+          ctx.globalAlpha = on ? 0.9 : pre ? (rest ? 0.9 : 0.55) : rest ? restA : 0.6
+          ctx.fillStyle = on || pre ? col : rest ? restCol : C.grey
           ctx.beginPath(); ctx.arc(lx, ly, s, 0, 7); ctx.fill()
         }
       }
       ctx.globalAlpha = 1
     }
 
-    const cluster = (n: Node, size: number, on: boolean, color: string) => {
+    const cluster = (n: Node, size: number, _on: boolean, color: string) => {
       // one solid dot per node (was a 13-dot diamond); same size/colour/hover inputs, still bends with the lens
       const [lx, ly, g] = lens(n.x, n.y)
-      ctx.fillStyle = on ? C.sel : color
+      ctx.fillStyle = color
       ctx.beginPath(); ctx.arc(lx, ly, size * 3 * g, 0, 7); ctx.fill()
     }
 
@@ -144,34 +148,38 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
       const ph = ts / 120
       const N = layout()
       const plant = N.find((n) => n.kind === "plant")!
+      // supplier-side colour: the selected (or hovered) customer's band colour, otherwise black
+      const sideCol = (x: FlowSel | null) => (x?.kind === "customer" ? N.find((n) => n.kind === "customer" && n.name === x.name)?.color ?? C.ink : C.ink)
       data.suppliers.forEach((s) => {
         const a = N.find((n) => n.kind === "supplier" && n.name === s.name)!
         const p = N.find((n) => n.kind === "part" && n.name === s.name)!
         const on = hot(s.name, null)
         const pre = !on && hot(s.name, null, hover.current)
         const w = width(s.value, supMax)
-        path(a, p, w, on, ph, pre); path(p, plant, w, on, ph, pre)
+        const col = sideCol(on ? selRef.current : hover.current)
+        path(a, p, w, on, ph, pre, col, C.mid, 0.85); path(p, plant, w, on, ph, pre, col, C.mid, 0.85)
       })
       data.customers.forEach((c) => {
         const b = N.find((n) => n.kind === "customer" && n.name === c.name)!
         const on = hot(null, c.name)
-        path(plant, b, width(c.value_at_risk, custMax), on, ph, !on && hot(null, c.name, hover.current))
+        path(plant, b, width(c.value_at_risk, custMax), on, ph, !on && hot(null, c.name, hover.current), b.color, b.color, 0.5)
       })
       const s = selRef.current
       N.forEach((n) => {
-        const on = n.kind === "plant" ? s.kind === "plant"
-          : n.kind === "customer" ? hot(null, n.name) && s.kind !== "plant"
-          : hot(n.name, null) && s.kind !== "plant"
+        const on = !s ? false : n.kind === "customer" ? hot(null, n.name) : n.kind !== "plant" && hot(n.name, null)
+        // dot colour: resting colour when nothing is selected; lit on the selected path, light grey elsewhere
+        const lit = on || n.kind === "plant"   // every selected path runs through the plant
+        const dot = (base: string, restCol: string) => (!s ? restCol : lit ? base : C.grey)
         if (n.kind === "supplier") {
-          cluster(n, on ? 2.3 : 1.9, false, C.ink)
+          cluster(n, on ? 2.3 : 1.9, false, dot(sideCol(s), C.mid))
           const dy = label(n.label, n.x - 6, n.y + 24, "left", C.ink, on ? 700 : 400)
           const sp = spof.get(n.name)
           if (sp) text(`Holds up ${sp} of ${data.orders_in_plan} orders`, n.x - 6, n.y + 41 + dy, "left", C.ink, 600, 13)
         }
-        if (n.kind === "part") { cluster(n, on ? 1.9 : 1.5, false, C.muted); label(n.label, n.x, n.y + 22, "center", on ? C.ink : C.muted, on ? 600 : 400) }
-        if (n.kind === "plant") { cluster(n, on ? 3.2 : 2.8, false, C.ink); text(n.label, n.x, n.y + 30, "center", C.ink, 600) }
+        if (n.kind === "part") { cluster(n, on ? 1.9 : 1.5, false, dot(sideCol(s), C.mid)); label(n.label, n.x, n.y + 22, "center", on ? C.ink : C.muted, on ? 600 : 400) }
+        if (n.kind === "plant") { cluster(n, 2.8, false, dot(sideCol(s), C.ink)); text(n.label, n.x, n.y + 30, "center", C.ink, 600) }
         if (n.kind === "customer") {
-          cluster(n, on ? 2.4 : 1.9, false, n.color)
+          cluster(n, on || !s ? 2.4 : 1.9, false, dot(n.color, n.color))
           const dy = label(n.label, n.x + 6, n.y + 24, "right", C.ink, on ? 700 : 400)
           text(n.sub ?? "", n.x + 6, n.y + 41 + dy, "right", C.muted, 400, 13)
         }

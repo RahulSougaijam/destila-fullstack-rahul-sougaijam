@@ -223,7 +223,8 @@ function FlowSection() {
   const flow = useApi<FlowResp>(q("/api/flow", { month, as_of: asOf }))
   const chase = useApi<ChaseResp>(q("/api/chase", { month, as_of: asOf, limit: 500 }))
   const [sel, setSel] = useState<FlowSel | null>(null)
-  const onSelect = useCallback((s: FlowSel) => setSel(s), [])
+  // click the same node again, or the plant, to return to the resting state
+  const onSelect = useCallback((s: FlowSel) => setSel((cur) => (s.kind === "plant" || (cur?.kind === s.kind && cur.name === s.name) ? null : s)), [])
   return (
     <Card className="bg-card/50">
       <CardHeader>
@@ -237,9 +238,9 @@ function FlowSection() {
           const current = sel ?? { kind: "supplier" as const, name: f.suppliers[0].name }
           return (
             <>
-              <Flow data={f} sel={current} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
+              <Flow data={f} sel={sel} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] text-muted">Dark grey = selected. Coloured dots = each customer's share that will get built.</span>
+                <span className="text-[13px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built.</span>
                 <Legend />
               </div>
               {f.single_points.length > 0 && (
