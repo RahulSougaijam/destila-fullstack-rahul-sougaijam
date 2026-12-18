@@ -126,16 +126,27 @@ def create_app(service: Service | None = None) -> FastAPI:
         return {"month": month, "points": points, "still_working_out": waiting}
 
     @app.get("/api/did-it-work")
-    def did_it_work(month: str = DEFAULT_MONTH):
-        """The chase list from the start of the month, checked against what the data shows happened since."""
-        starts = {"2026-12": ("2026-12-01", "2026-12-15", "2026-12-15"), "2026-11": ("2026-11-01", "2026-12-01", "2026-12-15")}
-        if month not in starts:
+    def did_it_work(month: str = DEFAULT_MONTH, as_of: str = DEFAULT_AS_OF):
+        """The chase list from the start of the month, checked against what the data showed by the as-of date.
+
+        Only data known on the as-of date is used (dated before it, like `known_at`): the check window ends at the
+        as-of date (or month end, if earlier), and "now" order numbers are the as-of run. On or before the list's
+        own date there is nothing to check yet."""
+        lists = {"2026-12": ("2026-12-01", "2027-01-01"), "2026-11": ("2026-11-01", "2026-12-01")}
+        if month not in lists:
             raise ValueError("Can be checked for November (1 Nov list) and December (1 Dec list).")
-        start, end, now = starts[month]
-        a, b = rid(start, month), rid(now, month)
+        as_of, month = svc.validate(as_of, month)
+        start, month_end = lists[month]
+        if as_of <= start:
+            return {"status": "too_early", "from": start, "as_of": as_of,
+                    "message": "Not enough time has passed to check this yet."}
+        end = min(as_of, month_end)
+        a, b = rid(start, month), rid(as_of, month)
         with conn() as c:
             out = verify.did_it_work(svc.tables, c, a, b, start, end)
-        out["final"] = month != "2026-12"
+        out["status"] = "checked"
+        out["as_of"] = as_of
+        out["final"] = as_of >= month_end          # the whole month has been seen
         return out
 
     @app.get("/api/inbox")

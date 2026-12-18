@@ -84,7 +84,8 @@ export type ChaseItem = { rank: number; key: string; kind: string; action: strin
   supplier_orders: number | null; wait_cost: number | null }
 export type TrendResp = { month: string; still_working_out: string[]
   points: { as_of: string; score_month: number; p10: number; p90: number; score_date: number; final: boolean }[] }
-export type DidItWorkResp = { from: string; to: string; final: boolean; actions: number; done: number; value_done: number; value_total: number
+export type DidItWorkResp = { status: "too_early"; from: string; as_of: string; message: string } | DidItWorkChecked
+export type DidItWorkChecked = { status: "checked"; as_of: string; from: string; to: string; final: boolean; actions: number; done: number; value_done: number; value_total: number
   orders_acted_on: { orders: number; avg_change_pts: number | null }; orders_not_acted_on: { orders: number; avg_change_pts: number | null }
   items: { key: string; kind: string; action: string; owner: string; so_id: string | null; gain_pts: number | null; holds_back: number
     done_on: string | null; what_happened: string; order_before: number | null; order_after: number | null; back_on_track: boolean | null }[] }

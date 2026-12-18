@@ -202,7 +202,7 @@ def test_not_precomputed_date_says_what_it_is_working_out(client):
     r = client.get("/api/score?as_of=2026-12-03")
     if r.status_code == 202:                          # first ask: must not show the startup "8 of 8 ready" text
         p = r.json()["progress"]
-        assert p["state"] == "computing" and "December as of 3 Dec" in p["detail"] and "instant" in p["detail"]
+        assert p["state"] == "computing" and p["detail"] == "Working out December as of 3 Dec…"
     r = client.get("/api/since-yesterday?as_of=2026-12-04")
     if r.status_code == 202:                          # both days are started at once and both are named
         assert "4 Dec" in r.json()["progress"]["detail"]
@@ -284,6 +284,33 @@ def test_did_it_work_counts_only_what_the_data_shows(client):
     if "PO-4785" in top["action"]:
         assert top["done_on"] is None and top["what_happened"] == "still not approved"
     assert client.get("/api/did-it-work?month=2027-01").status_code == 400
+
+
+def test_did_it_work_uses_only_data_known_on_the_as_of_date(client):
+    # on or before the list's own date there is nothing to check: no later data may leak in
+    for as_of in ("2026-11-15", "2026-12-01"):
+        r = client.get(f"/api/did-it-work?month=2026-12&as_of={as_of}")
+        assert r.status_code == 200
+        r = r.json()
+        assert r["status"] == "too_early" and "items" not in r
+        assert r["message"] == "Not enough time has passed to check this yet."
+
+    full = _get_ready(client, "/api/did-it-work?month=2026-12&as_of=2026-12-15").json()
+    part = _get_ready(client, "/api/did-it-work?month=2026-12&as_of=2026-12-08").json()
+    assert part["status"] == "checked" and part["as_of"] == "2026-12-08" and not part["final"]
+    assert part["to"] == "2026-12-08"
+    for i in part["items"]:
+        if i["done_on"]:
+            assert "2026-12-01" <= i["done_on"] < "2026-12-08"      # nothing dated on/after the as-of date
+    assert part["done"] <= full["done"]                               # less time, never more done
+    # an action the full check saw done only on/after 8 Dec must not count as done on 8 Dec
+    late = {i["key"] for i in full["items"] if i["done_on"] and i["done_on"] >= "2026-12-08"}
+    assert all(i["done_on"] is None for i in part["items"] if i["key"] in late)
+
+    nov = _get_ready(client, "/api/did-it-work?month=2026-11&as_of=2026-11-15").json()
+    assert nov["status"] == "checked" and not nov["final"]
+    assert all(i["done_on"] is None or i["done_on"] < "2026-11-15" for i in nov["items"])
+    assert _get_ready(client, "/api/did-it-work?month=2026-11&as_of=2026-12-15").json()["final"]
 
 
 def test_waiting_cost_is_never_more_than_the_gain(client):

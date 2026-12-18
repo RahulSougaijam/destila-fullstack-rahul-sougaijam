@@ -97,22 +97,26 @@ export function TrustPage() {
   )
 }
 
-/** The chase list from the start of the month, checked against what the data shows happened since.
- *  Nothing is marked by hand: an action counts as done only if later data shows it. */
+/** The chase list from the start of the month, checked against what the data showed by the as-of date.
+ *  Nothing is marked by hand: an action counts as done only if data known by then shows it.
+ *  On or before the list's own date there is nothing to check yet. */
 function DidItWork({ month }: { month: string }) {
-  const d = useApi<DidItWorkResp>(q("/api/did-it-work", { month }))
+  const { asOf } = useScope()
+  const d = useApi<DidItWorkResp>(q("/api/did-it-work", { month, as_of: asOf }))
   const name = month === "2026-12" ? "December" : "November"
   const fmt = (v: number | null) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)} pts`)
   return (
     <Card>
       <CardHeader><SectionTitle>Did it work? {name}'s chase list from {name === "December" ? "1 Dec" : "1 Nov"}, checked against what happened next</SectionTitle></CardHeader>
       <CardContent className="pt-0">
-        <Gate s={d}>{(r) => (
+        <Gate s={d}>{(r) => r.status === "too_early" ? (
+          <p className="text-[17px] text-muted">{r.message}</p>
+        ) : (
           <>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <div className="text-[34px] font-semibold leading-none tabular">{r.done} <span className="text-[18px] font-normal text-muted">of {r.actions}</span></div>
-                <div className="text-[15px] text-muted">actions done by {r.to === "2026-12-15" ? "15 Dec" : "30 Nov"}, seen in the data ({money("month", r.value_done)} of {money("month", r.value_total)} held back)</div>
+                <div className="text-[15px] text-muted">actions done {r.final ? `by the end of ${name}` : `before ${shortDate(r.as_of)}`}, seen in the data ({money("month", r.value_done)} of {money("month", r.value_total)} held back)</div>
               </div>
               <div>
                 <div className="text-[34px] font-semibold leading-none tabular">{fmt(r.orders_acted_on.avg_change_pts)}</div>
@@ -124,7 +128,7 @@ function DidItWork({ month }: { month: string }) {
               </div>
             </div>
             <p className="mt-2 text-[14px] text-muted">
-              {r.final ? "Order numbers: forecast on 1 Nov → what was built." : "Order numbers: forecast on 1 Dec → forecast on 15 Dec."} An order is back on track at 50% or more.
+              {r.final ? `Order numbers: forecast on ${shortDate(r.from)} → what was built.` : `Order numbers: forecast on ${shortDate(r.from)} → forecast on ${shortDate(r.as_of)}.`} An order is back on track at 50% or more.
               This shows what happened, not proof that the action caused it.
               {r.orders_not_acted_on.orders < 5 ? ` Only ${r.orders_not_acted_on.orders} orders had nothing done, so that comparison is weak.` : ""}
             </p>
@@ -138,7 +142,7 @@ function DidItWork({ month }: { month: string }) {
                   <tr key={i.key} className="border-t border-hair">
                     <td className="py-2 pr-3">{i.action}<div className="text-[13px] text-muted">{i.owner}</div></td>
                     <td className="pr-3">{i.done_on ? <b className="font-semibold">{i.what_happened} {shortDate(i.done_on)}</b> : <span className="text-muted">{i.what_happened}</span>}</td>
-                    <td className="whitespace-nowrap pr-2">{i.so_id ? <Link className="underline decoration-hair" to={`/orders/${i.so_id}?month=${month}&as_of=2026-12-15`}>{i.so_id}</Link> : "–"}</td>
+                    <td className="whitespace-nowrap pr-2">{i.so_id ? <Link className="underline decoration-hair" to={`/orders/${i.so_id}?month=${month}&as_of=${asOf}`}>{i.so_id}</Link> : "–"}</td>
                     <td className="whitespace-nowrap text-right">{i.order_before != null && i.order_after != null && <><ScoreBadge share={i.order_before} /> → <ScoreBadge share={i.order_after} /></>}</td>
                     <td className="pl-3">{i.back_on_track == null ? "–" : i.back_on_track ? "Yes" : "Not yet"}</td>
                   </tr>
