@@ -168,16 +168,23 @@ function DataGood() {
         <Gate s={f}>{(d) => {
           const s = d.summary
           const affect = s.groups.filter((g) => g.affects_score)
-          const rest = s.groups.filter((g) => !g.affects_score)
+          const rest = s.groups.filter((g) => g.affects_score === false)
+          const unsure = s.groups.filter((g) => g.affects_score == null)   // a problem with no plain words yet: never hidden
           return (
             <>
               <p className="text-[18px]">
                 We found <b className="font-semibold">{s.total} problems</b> in the data. <b className="font-semibold">{s.affect_score}</b> of them change
-                the number, and each is handled in a way you can see below. The other {s.no_effect} were checked and don't change it.
+                the number, and each is handled in a way you can see below. {s.not_sure > 0 ? <>{s.no_effect} were checked and don't change it, and for {s.not_sure} we're not sure yet.</> : <>The other {s.no_effect} were checked and don't change it.</>}{" "}
                 Nothing was fixed or dropped silently.
               </p>
               <div className="mt-3 grid grid-cols-1 gap-x-6 text-[13px] text-muted md:grid-cols-2"><span>What is wrong</span><span className="hidden md:block">What we did</span></div>
               {affect.map((g) => <DataRow key={g.code} g={g} />)}
+              {unsure.length > 0 && (
+                <>
+                  <div className="label mt-5">Not sure yet whether it changes the number</div>
+                  {unsure.map((g) => <DataRow key={g.code} g={g} />)}
+                </>
+              )}
               {all && (
                 <>
                   <div className="label mt-5">Checked, doesn't change the number</div>

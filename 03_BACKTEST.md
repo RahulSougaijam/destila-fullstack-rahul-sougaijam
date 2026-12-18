@@ -1,8 +1,10 @@
 # Back-test
 
-**One line (final engine):** as of 1 Nov, using only data known then, the score predicted **38.7%** of November's plan value built within the month; **50.3%** was actually built (11.5 points under; **40.0%, 10.3 points under, after the P19 rule below**). For "built by planned date" it predicted **28.3%** against an actual **28.6%**, and this held on 1 Dec (25.2% predicted vs 25.0% actual for lines dated 1-14 Dec).
+**One line (final engine):** as of 1 Nov, using only data known then, the score predicted **38.7%** of November's plan value built within the month; **50.3%** was actually built (11.5 points under; **40.0%, 10.3 points under, after the P19 rule below**). For "built by planned date" it predicted **28.3%** against an actual **28.6%**, and this held on 1 Dec (25.0% predicted vs 25.0% actual for lines dated 1-14 Dec; 25.2% before the P19 rule).
 
-The back-test was run twice. **Run 1** compared two treatments of needs with no PO. Its confirmation failed, which led to a new parameter. **Run 2** was **one attempt** with that parameter, reported as it came out.
+The back-test was run three times. **Run 1** compared two treatments of needs with no PO. Its confirmation failed, which led to a new parameter. **Run 2** was **one attempt** with that parameter, reported as it came out. **Run 3** tested one more rule (P19) on 1 Dec.
+
+**Numbers here vs the app.** The tables below are each run as it came out, with the engine of that time (1.4 for runs 1 and 2). The "Can we trust this?" page re-runs runs 1 and 2 with the current engine (1.5, which includes P19), so its figures differ slightly: e.g. "0%" built in month 39.3% (cal. err. 0.110) instead of 38.2% (0.121), and 1 Dec by planned date 25.0% instead of 25.2%. Calibration errors can move even where the overall % does not, because P19 changes which band some lines fall in.
 
 ## How it was run
 

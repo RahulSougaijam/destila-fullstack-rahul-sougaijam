@@ -40,6 +40,8 @@ PLAIN = {
                                  "Kept, because the stock is real; their lead time counts as 0 days."),
     "no_stock_records": (True, "{n} parts were delivered and passed quality but never appear in the stock records.",
                          "Their stock is worked out as passed quality minus what builds used, and marked as estimated."),
+    "stock_clipped_at_zero": (False, "{k} stock counts work out below zero on this date: more was used than received ({refs}).",
+                              "Set to 0. These are shared-pool parts, treated as never short, so they can't hold up a build."),
     "stock_estimated": (True, "Some parts have no stock record on this date.",
                         "Their stock is worked out as passed quality minus what builds used."),
     "unapproved_pos": (True, "{n} purchase orders were never approved; the oldest was raised on 21 Aug.",
@@ -73,6 +75,10 @@ def summary(flags: list[dict]) -> dict:
     items = []
     for code, fs in groups.items():
         affects, what, did = PLAIN.get(code, (None, fs[0]["message"], fs[0]["handling"]))
+        if code == "stock_clipped_at_zero" and not all(f["ref"].startswith("SHARED ") for f in fs):
+            # an order's own stock clipped to 0 does change what can be built
+            affects, what, did = (True, "{k} stock counts work out below zero on this date: more was used than received ({refs}).",
+                                  "Set to 0, so those parts count as out of stock.")
         refs = ", ".join(sorted({f["ref"] for f in fs}))[:80]
         n = _n(fs) if "{n}" in what else len(fs)
         m = re.search(r"(\d[\d,]*) x \S+ for (SO-\d+)", fs[0]["message"])     # "... 300 x CH-60-AB for SO-113 ..."
@@ -82,4 +88,5 @@ def summary(flags: list[dict]) -> dict:
     items.sort(key=lambda x: (x["affects_score"] is not True, -x["count"]))
     return {"total": len(flags), "affect_score": sum(i["count"] for i in items if i["affects_score"]),
             "no_effect": sum(i["count"] for i in items if i["affects_score"] is False),
+            "not_sure": sum(i["count"] for i in items if i["affects_score"] is None),   # total = the three added up
             "groups": items}

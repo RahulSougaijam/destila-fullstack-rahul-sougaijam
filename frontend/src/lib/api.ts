@@ -116,7 +116,7 @@ export type BacktestResp = { results: unknown[]; in_use: string; runs: { run_nam
   measure: string; lines: number; predicted: number; actual: number; calibration_error: number; p10: number | null; p90: number | null }[] }
 export type Flag = { code: string; source_table: string; ref: string; message: string; handling: string; as_of: string | null }
 export type DataGroup = { code: string; count: number; affects_score: boolean | null; what: string; what_we_did: string }
-export type FlagsResp = { flags: Flag[]; summary: { total: number; affect_score: number; no_effect: number; groups: DataGroup[] } }
+export type FlagsResp = { flags: Flag[]; summary: { total: number; affect_score: number; no_effect: number; not_sure: number; groups: DataGroup[] } }
 
 /** POST helper with the same "working it out" handling. */
 export async function post<T>(url: string, body: unknown): Promise<{ ok: true; data: T } | { ok: false; working: boolean; message: string }> {
