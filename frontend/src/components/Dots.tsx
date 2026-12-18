@@ -36,7 +36,7 @@ export function DotField() {
   useEffect(() => {
     const cv = ref.current!
     const ctx = cv.getContext("2d")!
-    const GAP = 15, LENS = 58, RIPPLE_MS = 850
+    const GAP = 15, LENS = 29, RIPPLE_MS = 425
     let W = 0, H = 0, pts: Float32Array = new Float32Array(0), raf = 0
     const still = reducedMotion()
     const m = { x: -9999, y: -9999, tx: -9999, ty: -9999, k: 0, tk: 0 }   // lens centre + strength (eased)
@@ -57,7 +57,7 @@ export function DotField() {
     const draw = (now: number) => {
       ctx.clearRect(0, 0, W, H)
       for (let i = ripples.length - 1; i >= 0; i--) if (now - ripples[i].t0 > RIPPLE_MS) ripples.splice(i, 1)
-      const live = ripples.map((r) => { const t = (now - r.t0) / RIPPLE_MS; return { x: r.x, y: r.y, rad: 14 + 170 * t, amp: 4.5 * (1 - t) * (1 - t) } })
+      const live = ripples.map((r) => { const t = (now - r.t0) / RIPPLE_MS; return { x: r.x, y: r.y, rad: 7 + 85 * t, amp: 2.25 * (1 - t) * (1 - t) } })
       for (let i = 0; i < pts.length; i += 2) {
         let x = pts[i], y = pts[i + 1], a = 0.13, s = 1.5
         // lens: dots inside the circle are pushed out to its rim; the rim gets a little darker and bigger

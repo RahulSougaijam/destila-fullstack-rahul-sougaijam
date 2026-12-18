@@ -28,7 +28,7 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
   useEffect(() => redrawRef.current(), [sel])   // still mode only redraws on change
 
   const rows = Math.max(data.suppliers.length, data.customers.length, 1)
-  const height = Math.max(320, rows * 66 + 70)
+  const height = Math.max(320, rows * 80 + 70)   // room for a two-line name plus its note
 
   const custMax = useMemo(() => Math.max(1, ...data.customers.map((c) => c.value_at_risk)), [data])
   const supMax = useMemo(() => Math.max(1, ...data.suppliers.map((s) => s.value)), [data])
@@ -79,7 +79,7 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
     }
 
     // Lens: dots under the cursor are pushed out to a ring (bigger at the rim), like destila.ai's flow.
-    const LENS = 50
+    const LENS = 25
     const lens = (x: number, y: number): [number, number, number] => {
       if (still) return [x, y, 1]
       const dx = x - mouse.current.x, dy = y - mouse.current.y, d = Math.hypot(dx, dy)
@@ -108,12 +108,10 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
     }
 
     const cluster = (n: Node, size: number, on: boolean, color: string) => {
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-        if (Math.abs(i) + Math.abs(j) > 2) continue
-        const [lx, ly, g] = lens(n.x + i * 5.2, n.y + j * 5.2)
-        ctx.fillStyle = on ? C.sel : color
-        ctx.beginPath(); ctx.arc(lx, ly, size * g * (i === 0 && j === 0 ? 1.4 : 1), 0, 7); ctx.fill()
-      }
+      // one solid dot per node (was a 13-dot diamond); same size/colour/hover inputs, still bends with the lens
+      const [lx, ly, g] = lens(n.x, n.y)
+      ctx.fillStyle = on ? C.sel : color
+      ctx.beginPath(); ctx.arc(lx, ly, size * 3 * g, 0, 7); ctx.fill()
     }
 
     const text = (t: string, x: number, y: number, align: CanvasTextAlign, color: string, weight = 400, size = 14) => {
@@ -123,9 +121,23 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
       ctx.lineJoin = "round"; ctx.lineWidth = 5; ctx.strokeStyle = "rgba(255,255,255,0.92)"; ctx.strokeText(t, x, y)
       ctx.fillStyle = color; ctx.fillText(t, x, y)
     }
+    // Long names break onto a second line at a word boundary instead of running into the paths.
+    // Returns how far down the next line (e.g. the "% will get built" note) should move.
+    const LABEL_MAX = 150, LINE = 17
+    const label = (t: string, x: number, y: number, align: CanvasTextAlign, color: string, weight = 400, size = 14) => {
+      ctx.font = `${weight} ${size}px Inter, "Segoe UI", sans-serif`
+      const out: string[] = []
+      for (const word of t.split(" ")) {
+        const cur = out[out.length - 1]
+        if (cur !== undefined && ctx.measureText(`${cur} ${word}`).width <= LABEL_MAX) out[out.length - 1] = `${cur} ${word}`
+        else out.push(word)
+      }
+      out.forEach((ln, i) => text(ln, x, y + i * LINE, align, color, weight, size))
+      return (out.length - 1) * LINE
+    }
 
     // 1-5 rows of dots, by the square root of value held back, so Rs 8 cr and Rs 1 cr no longer look alike
-    const width = (v: number, max: number) => Math.max(1, Math.min(5, Math.round(1 + 4 * Math.sqrt(Math.max(0, v) / max))))
+    const width = (v: number, max: number) => Math.max(1, Math.min(3, Math.round(1 + 2 * Math.sqrt(Math.max(0, v) / max))))
 
     const draw = (ts: number) => {
       ctx.clearRect(0, 0, W, height)
@@ -151,16 +163,17 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
           : n.kind === "customer" ? hot(null, n.name) && s.kind !== "plant"
           : hot(n.name, null) && s.kind !== "plant"
         if (n.kind === "supplier") {
-          cluster(n, on ? 2.3 : 1.9, false, C.ink); text(n.label, n.x - 6, n.y + 24, "left", C.ink, on ? 700 : 400)
+          cluster(n, on ? 2.3 : 1.9, false, C.ink)
+          const dy = label(n.label, n.x - 6, n.y + 24, "left", C.ink, on ? 700 : 400)
           const sp = spof.get(n.name)
-          if (sp) text(`Holds up ${sp} of ${data.orders_in_plan} orders`, n.x - 6, n.y + 41, "left", C.ink, 600, 13)
+          if (sp) text(`Holds up ${sp} of ${data.orders_in_plan} orders`, n.x - 6, n.y + 41 + dy, "left", C.ink, 600, 13)
         }
-        if (n.kind === "part") { cluster(n, on ? 1.9 : 1.5, false, C.muted); text(n.label, n.x, n.y + 22, "center", on ? C.ink : C.muted, on ? 600 : 400) }
+        if (n.kind === "part") { cluster(n, on ? 1.9 : 1.5, false, C.muted); label(n.label, n.x, n.y + 22, "center", on ? C.ink : C.muted, on ? 600 : 400) }
         if (n.kind === "plant") { cluster(n, on ? 3.2 : 2.8, false, C.ink); text(n.label, n.x, n.y + 30, "center", C.ink, 600) }
         if (n.kind === "customer") {
           cluster(n, on ? 2.4 : 1.9, false, n.color)
-          text(n.label, n.x + 6, n.y + 24, "right", C.ink, on ? 700 : 400)
-          text(n.sub ?? "", n.x + 6, n.y + 41, "right", C.muted, 400, 13)
+          const dy = label(n.label, n.x + 6, n.y + 24, "right", C.ink, on ? 700 : 400)
+          text(n.sub ?? "", n.x + 6, n.y + 41 + dy, "right", C.muted, 400, 13)
         }
       })
       raf = still ? 0 : requestAnimationFrame(draw)

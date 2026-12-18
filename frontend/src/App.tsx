@@ -26,7 +26,7 @@ function Header() {
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
         <div className="flex items-center">
           <div className="leading-tight">
-            <div className="text-[19px] font-semibold tracking-wide">PLANTHRU</div>
+            <div className="text-[9.5px] font-semibold tracking-wide">PLANTHRU</div>
             <div className="text-[12px] text-muted">how much of the plan will get built, and what to chase first</div>
           </div>
         </div>
