@@ -28,7 +28,7 @@ export const CLUSTER: [number, number][] = []
 for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i) + Math.abs(j) <= 2) CLUSTER.push([i, j])
 
 // ------------------------------------------------------------------ background field
-/** A very faint dot texture behind the whole page (after destila.ai). Around the cursor the dots part into a
+/** A very faint dot texture behind the whole page. Around the cursor the dots part into a
  *  small lens with a darker rim, and moving the cursor sends soft ripples out through the texture.
  *  Frames are drawn only while the cursor moves or a ripple is fading; reduced motion: plain still texture. */
 export function DotField() {

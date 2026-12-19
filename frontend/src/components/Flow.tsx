@@ -3,7 +3,7 @@ import type { FlowResp } from "@/lib/api"
 import { band, pct } from "@/lib/format"
 import { burstAt, registerAnchor, reducedMotion } from "./Dots"
 
-// Suppliers -> late parts -> our plant -> customers, drawn as dotted paths (after destila.ai's flow).
+// Suppliers -> late parts -> our plant -> customers, drawn as dotted paths.
 // Path thickness = value held back on that path. Colours keep ONE meaning: rust/amber/green only ever
 // show a score band (customer dots, with their % written next to them).
 // Resting state (how the chart loads, and what clearing a selection or clicking the plant returns to): supplier
@@ -83,7 +83,7 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
       return (data.suppliers.find((x) => x.name === supplier)?.customers[s.name] ?? 0) > 0
     }
 
-    // Lens: dots under the cursor are pushed out to a ring (bigger at the rim), like destila.ai's flow.
+    // Lens: dots under the cursor are pushed out to a ring (bigger at the rim).
     const LENS = 25
     const lens = (x: number, y: number): [number, number, number] => {
       if (still) return [x, y, 1]

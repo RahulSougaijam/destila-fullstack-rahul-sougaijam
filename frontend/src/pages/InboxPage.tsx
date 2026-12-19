@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Gate, SectionTitle, Chevron } from "@/components/common"
@@ -114,10 +114,10 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr]">
       <Card>
         <CardContent className="pt-5">
-          <div className="label">Destila's Value Chain Inbox · open problems as of 15 Dec · not our forecast</div>
+          <div className="label">Value Chain Inbox · open problems as of 15 Dec · not our forecast</div>
           <div className="mt-2 text-[42px] font-semibold leading-tight tabular">{money("month", d.all.value)}
             <span className="text-[20px] font-normal text-muted"> at risk across builds 15 Dec – 30 Jan</span></div>
-          <div className="text-[17px]">From Destila's inbox: counts {units(d.all.rows)} open problems on {d.all.builds} product builds across {d.all.orders} orders, not our forecast</div>
+          <div className="text-[17px]">From the inbox file: counts {units(d.all.rows)} open problems on {d.all.builds} product builds across {d.all.orders} orders, not our forecast</div>
           <p className="mt-2 text-[14px] text-muted">
             Counted once per build: the file repeats a build's value on every part row (adding rows would say {money("month", d.all.value_if_rows_added)}).
             {d.all.no_value_builds > 0 && ` ${d.all.no_value_builds} build (${d.all.no_value_rows} rows) has no value given and is not in the total.`}
@@ -139,11 +139,12 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
         <CardContent className="pt-5">
           <div className="label mb-1">Which owner has the most · click for their list</div>
           {ownersBy.map((o) => (
-            <button key={o.key} onClick={() => set("owner", f.owner === o.key ? null : o.key)} data-burst
-              className={`grid w-full grid-cols-[1fr_auto_16px] items-center gap-2 border-b border-hair py-2 text-left hover:bg-neutral-soft ${f.owner === o.key ? "font-semibold" : ""}`}>
+            <button key={o.key} data-burst aria-pressed={f.owner === o.key}
+              onClick={() => { const on = f.owner !== o.key; jumpToList = on; set("owner", on ? o.key : null) }}
+              className={`grid w-full grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-hair py-2 text-left hover:bg-neutral-soft ${f.owner === o.key ? "font-semibold" : ""}`}>
               <span className="text-[16px]">{o.key} <span className="text-[14px] font-normal text-muted">· {o.rows} problems · builds touched {money("supplier", o.value)}</span></span>
               <SevCounts x={o} compact />
-              <Chevron open={f.owner === o.key} />
+              <span className="whitespace-nowrap text-[14px] font-normal text-muted underline">{f.owner === o.key ? "Clear ✕" : "See list ↓"}</span>
             </button>
           ))}
           <p className="mt-2 text-[14px] text-muted">Problems add up to {d.all.rows}. ₹ per owner overlaps: one build can wait on several owners.</p>
@@ -174,10 +175,20 @@ function Strips({ d, set, f }: { d: InboxResp; set: (k: string, v: string | null
 }
 
 // ------------------------------------------------------------------ buyer: my list + call first
+/** Set when an owner is clicked, so their list scrolls into view once (not on page load or other filter changes). */
+let jumpToList = false
+
 function MyList({ d, owner }: { d: InboxResp; owner: string }) {
   const top = d.call_first.slice(0, 5)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!jumpToList || !ref.current) return
+    jumpToList = false
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ref.current.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" })
+  }, [owner])
   return (
-    <Card className="border-ink/30">
+    <Card ref={ref} className="scroll-mt-28 border-ink/30">
       <CardHeader><SectionTitle>{owner}'s list · {plural(d.shown.rows, "problem")}{d.shown.critical ? `, ${d.shown.critical} Critical` : ""}</SectionTitle></CardHeader>
       <CardContent className="pt-0">
         {top.length === 0 ? <p className="text-[16px] text-muted">None of these waits on a supplier (approvals, POs to raise or parts lists).</p> : (
