@@ -177,7 +177,7 @@ export function Flow({ data, sel, onSelect, monthLabel }: {
           cluster(n, on ? 2.3 : 1.9, false, dot(sideCol(s), C.mid))
           const dy = label(n.label, n.x - 6, n.y + 24, "left", C.ink, on ? 700 : 400)
           const sp = spof.get(n.name)
-          if (sp) text(`Holds up ${sp} of ${data.orders_in_plan} orders`, n.x - 6, n.y + 41 + dy, "left", C.ink, 600, 14)
+          if (sp) text(`Holds back ${sp} of ${data.orders_in_plan} orders`, n.x - 6, n.y + 41 + dy, "left", C.ink, 600, 14)
         }
         if (n.kind === "part") { cluster(n, on ? 1.9 : 1.5, false, dot(sideCol(s), C.mid)); label(n.label, n.x, n.y + 22, "center", on ? C.ink : C.muted, on ? 600 : 400) }
         if (n.kind === "plant") { cluster(n, 2.8, false, dot(sideCol(s), C.ink)); text(n.label, n.x, n.y + 30, "center", C.ink, 600) }

@@ -65,7 +65,7 @@ export function ActionWhy({ i, nOrders }: { i: ActionLike; nOrders?: number }) {
   return (
     <div className="mt-2 flex flex-col gap-0.5 rounded-md bg-neutral-soft px-3 py-2 text-[15px] text-muted">
       <div>{KIND_WORD[i.kind] ?? i.kind} · {i.why}{i.so_id && <> · <Link className="underline" to={`/orders/${i.so_id}?${qs}`}>{i.so_id}</Link></>}</div>
-      {spof && <div><Badge className="bg-card text-ink">Supplier holds up {i.supplier_orders} of {nOrders} orders</Badge></div>}
+      {spof && <div><Badge className="bg-card text-ink">Supplier holds back more than ₹10,000 on {i.supplier_orders} of {nOrders} orders</Badge></div>}
       {i.deadline && <Deadline item={i} />}
       {i.confidence && <div>How sure: {i.confidence}{i.p_in_time != null && <> · chance it is in time now: {pct(i.p_in_time)}</>}</div>}
       <div>{i.gain_pts == null ? "Approving a BOM alone adds no parts, so no points are shown" : i.what_if ? `Points assume: ${i.what_if}` : "Points: the month's rise if only this is done"} · holds back {money("action", i.holds_back)}</div>

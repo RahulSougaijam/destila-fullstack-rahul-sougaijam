@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ScoreBadge } from "@/components/ui/badge"
@@ -64,10 +64,14 @@ export function OrdersPage() {
   const customer = sp.get("customer")
   const day = sp.get("day")
   const search = sp.get("q") ?? ""
+  const byProduct = sp.get("view") === "product"
   const products = useOrderProducts(month, asOf)
   const score = useApi<ScoreResp>(q("/api/score", { month, as_of: asOf }))
   const customers = useApi<{ customers: Rollup[] }>(q("/api/customers", { month, as_of: asOf }))
   const orders = useApi<{ orders: Rollup[] }>(q("/api/orders", { month, as_of: asOf, customer, day }))
+  const prods = useApi<{ products: (Rollup & { name: string; orders: number })[] }>(byProduct ? q("/api/products", { month, as_of: asOf, customer, day }) : null)
+  const prodMatch = (p: { key: string; name: string }) => search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    .every((w) => `${p.key} ${p.name}`.toLowerCase().includes(w))
   const final = score.status === "ok" && score.data.headline.final
   const shownCount = orders.status === "ok" ? orders.data.orders.filter((r) => matchesOrder(r, search, products[r.key])).length : null
   const setF = (k: string, v: string | null) => {
@@ -104,17 +108,28 @@ export function OrdersPage() {
         <CardHeader>
           <SectionTitle right={
             <span className="flex flex-wrap items-center gap-3">
+              <span className="flex overflow-hidden rounded-md border border-hair" role="group" aria-label="Show the list by order or by product">
+                {([["order", "By order"], ["product", "By product"]] as const).map(([v, label]) => (
+                  <button key={v} aria-pressed={(v === "product") === byProduct} onClick={() => setF("view", v === "product" ? "product" : null)}
+                    className={`px-3 py-1.5 text-[15px] ${(v === "product") === byProduct ? "bg-ink text-white" : "bg-card hover:bg-neutral-soft"}`}>{label}</button>
+                ))}
+              </span>
               {day && <button className="text-[15px] underline" onClick={() => setF("day", null)}>Show all days</button>}
               <input type="search" value={search} aria-label="Search orders by order number, customer or product"
-                placeholder="Search order, customer or product"
+                placeholder={byProduct ? "Search product" : "Search order, customer or product"}
                 onChange={(e) => { const n = new URLSearchParams(sp); e.target.value ? n.set("q", e.target.value) : n.delete("q"); setSp(n, { replace: true }) }}
                 className="w-[300px] rounded-md border border-hair bg-card px-3 py-1.5 text-[16px] placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink" />
             </span>
           }>
-            {customer ?? "All"} orders · {shownCount ?? "…"} in {MONTH_NAME[month]}{day ? ` with builds on ${dayLabel(day)}` : ""}{search ? ` matching "${search}"` : ""} · most at risk first
+            {byProduct
+              ? <>{customer ? `${customer}'s` : "All"} products · {prods.status === "ok" ? prods.data.products.filter(prodMatch).length : "…"} in {MONTH_NAME[month]}</>
+              : <>{customer ?? "All"} orders · {shownCount ?? "…"} in {MONTH_NAME[month]}</>}
+            {day ? ` with builds on ${dayLabel(day)}` : ""}{search ? ` matching "${search}"` : ""} · most at risk first
           </SectionTitle>
         </CardHeader>
         <CardContent className="pt-0">
+          {byProduct ? <Gate s={prods}>{(d) => <ProductTable rows={d.products.filter(prodMatch)} final={final} monthName={MONTH_NAME[month]}
+            empty={search ? <>No products match "{search}". <button className="underline" onClick={() => setF("q", null)}>Clear the search</button></> : <>No products in this view.</>} />}</Gate> :
           <Gate s={orders}>{(all) => {
             const o = { ...all, orders: all.orders.filter((r) => matchesOrder(r, search, products[r.key])) }
             if (!o.orders.length) return <p className="py-2 text-[17px]">No orders match "{search}". <button className="underline" onClick={() => setF("q", null)}>Clear the search</button></p>
@@ -168,9 +183,52 @@ export function OrdersPage() {
                 {!final && <p className="mt-1 text-[14px] text-muted">"Ready about" = likely, half of the simulated futures; "Why" shows the safe date (8 in 10) and the timeline. They assume no limit on line capacity and are cautious (the last back-test was cautious).</p>}
               </>
             )
-          }}</Gate>
+          }}</Gate>}
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** By product: each product, how many orders use it, its value and the share that will get built (most at risk first). */
+function ProductTable({ rows, final, monthName, empty }: {
+  rows: (Rollup & { name: string; orders: number })[]; final: boolean; monthName: string; empty: ReactNode }) {
+  if (!rows.length) return <p className="py-2 text-[17px]">{empty}</p>
+  const sorted = [...rows].sort((a, b) => b.value_at_risk - a.value_at_risk)
+  const tot = sorted.reduce((a, r) => ({ p: a.p + r.planned_value, e: a.e + r.exp_value_month, v: a.v + r.value_at_risk }), { p: 0, e: 0, v: 0 })
+  return (
+    <>
+      <table className="w-full border-collapse text-[16px]">
+        <thead>
+          <tr className="text-left text-[14px] text-muted">
+            <th className="py-2 font-medium">Product</th>
+            <th className="text-right font-medium">Orders using it</th>
+            <th className="text-right font-medium">{final ? "Was built" : "Will get built"}</th>
+            <th className="text-right font-medium">Planned in {monthName}</th>
+            <th className="text-right font-medium">{final ? "Not built" : "At risk"} in {monthName}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((r) => (
+            <tr key={r.key} className="border-t border-hair">
+              <td className="py-2.5"><span className="font-medium">{r.name}</span> <span className="text-[14px] text-muted">{r.key}</span></td>
+              <td className="text-right tabular">{r.orders}</td>
+              <td className="text-right"><ScoreBadge share={r.score_month} /></td>
+              <td className="text-right tabular">{money("order", r.planned_value)}</td>
+              <td className="text-right tabular">{money("order", r.value_at_risk)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-ink/40 text-[16px] font-semibold">
+            <td className="py-2.5">{sorted.length} products</td><td />
+            <td className="text-right">{pct(tot.p ? tot.e / tot.p : 0)}</td>
+            <td className="text-right tabular">{money("month", tot.p)}</td>
+            <td className="text-right tabular">{money("month", tot.v)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <Legend className="mt-3" past={final} />
+    </>
   )
 }

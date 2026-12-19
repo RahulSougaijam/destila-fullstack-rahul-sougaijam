@@ -188,7 +188,7 @@ function Parts({ line, soId }: { line: Line; soId: string }) {
             <div key={s.sid} className="mt-1 grid grid-cols-[1fr_auto] gap-4 text-[15px]">
               <div>
                 {sourceWhy(s)[0].toUpperCase() + sourceWhy(s).slice(1)} · owner <b className="font-semibold">{s.owner}</b>
-                {s.supplier && <div className="text-muted">Supplier {s.supplier.vendor_name}: holds back {money("supplier", s.supplier.holds_back)} of {MONTH_NAME[month]}'s plan across {s.supplier.orders} orders · {pct(s.supplier.share_arriving_in_time)} of what is due arrives this month</div>}
+                {s.supplier && <div className="text-muted">Supplier {s.supplier.vendor_name}: holds back {money("supplier", s.supplier.holds_back)} of {MONTH_NAME[month]}'s plan, more than ₹10,000 on {s.supplier.orders} {s.supplier.orders === 1 ? "order" : "orders"} · {pct(s.supplier.share_arriving_in_time)} of what is due arrives this month</div>}
               </div>
               <div className="text-right"><div>{pct(s.p_by_month_end)} chance by month end</div>
                 <div className="text-muted">{s.likely_usable_date ? `likely in stores ${shortDate(s.likely_usable_date)}` : "not likely this month"}</div>

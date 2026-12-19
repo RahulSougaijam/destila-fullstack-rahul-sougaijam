@@ -287,10 +287,25 @@ function ActionList({ items }: { items: ChaseItem[] }) {
 // ------------------------------------------------------------------ flow + its three answers
 /** Which supplier or customer the flow chart is showing; shared by the chart and its answers below. */
 function useFlowSel() {
-  const [sel, setSel] = useState<FlowSel | null>(null)
+  const { month, asOf } = useScope()
+  const scope = `${month}|${asOf}`
+  // the pick belongs to one month and as-of date: another month or date starts from the resting state
+  const [pick, setPick] = useState<{ scope: string; sel: FlowSel } | null>(null)
+  const sel = pick && pick.scope === scope ? pick.sel : null
   // click the same node again, or the plant, to return to the resting state
-  const onSelect = useCallback((s: FlowSel) => setSel((cur) => (s.kind === "plant" || (cur?.kind === s.kind && cur.name === s.name) ? null : s)), [])
+  const onSelect = useCallback((s: FlowSel) => setPick((cur) => {
+    const was = cur && cur.scope === scope ? cur.sel : null
+    return s.kind === "plant" || (was?.kind === s.kind && was.name === s.name) ? null : { scope, sel: s }
+  }), [scope])
   return { sel, onSelect }
+}
+
+/** The pick, if that supplier or customer is in this chart; otherwise null (the resting state). */
+function inChart(sel: FlowSel | null, f: FlowResp): FlowSel | null {
+  if (!sel) return null
+  if (sel.kind === "supplier") return f.suppliers.some((x) => x.name === sel.name) ? sel : null
+  if (sel.kind === "customer") return f.customers.some((x) => x.name === sel.name) ? sel : null
+  return null
 }
 
 /** The answers for what the flow chart is showing (how much it holds back, which orders, what to do). */
@@ -300,7 +315,7 @@ function FlowAnswersCard({ sel, onSelect }: { sel: FlowSel | null; onSelect: (s:
   const chase = useApi<ChaseResp>(q("/api/chase", { month, as_of: asOf, limit: 500 }))
   if (flow.status !== "ok" || !flow.data.suppliers.length) return null
   const f = flow.data
-  const current = sel ?? { kind: "supplier" as const, name: f.suppliers[0].name }
+  const current = inChart(sel, f) ?? { kind: "supplier" as const, name: f.suppliers[0].name }
   return (
     <Card className="bg-card/50">
       <CardContent className="pt-5">
@@ -323,24 +338,25 @@ function FlowSection({ sel, onSelect }: { sel: FlowSel | null; onSelect: (s: Flo
       <CardContent className="pt-0">
         <Gate s={flow}>{(f) => {
           if (!f.suppliers.length) return <p className="text-[17px]">Nothing is held back by parts this month.</p>
-          const current = sel ?? { kind: "supplier" as const, name: f.suppliers[0].name }
+          const shown = inChart(sel, f)
+          const current = shown ?? { kind: "supplier" as const, name: f.suppliers[0].name }
           const kindWord = { supplier: "supplier", part: "part", customer: "customer" }[current.kind as "supplier" | "part" | "customer"]
           return (
             <>
               <div className="mb-2 text-[16px]">
                 <b className="font-semibold">Showing:</b> {current.name}{" "}
-                <span className="text-muted">({sel ? kindWord ?? "picked" : "holds back the most"}) · click a supplier, part or customer to change</span>
+                <span className="text-muted">({shown ? kindWord ?? "picked" : "holds back the most"}) · click a supplier, part or customer to change</span>
               </div>
-              <Flow data={f} sel={sel} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
+              <Flow data={f} sel={shown} onSelect={onSelect} monthLabel={MONTH_NAME[month] ?? month} />
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[14px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built.</span>
+                <span className="text-[14px] text-muted">Click a supplier, part or customer to light its path; click it again or the plan to clear. Colour = each customer's share that will get built. "Holds back N of {f.orders_in_plan} orders" counts orders it holds back by more than ₹10,000.</span>
                 <Legend />
               </div>
               {f.single_points.length > 0 && (
                 <div className="mt-2 rounded-md bg-neutral-soft px-3 py-2 text-[16px]">
                   <b className="font-semibold">Single points of failure:</b>{" "}
                   {[...f.single_points].sort((a, b) => b.orders - a.orders).slice(0, 5)
-                    .map((x) => `${x.supplier} holds up ${x.orders} of ${f.orders_in_plan} orders (${money("supplier", x.holds_back)} of their value)`).join(" · ")}
+                    .map((x) => `${x.supplier} holds back more than ₹10,000 on ${x.orders} of ${f.orders_in_plan} orders (${money("supplier", x.holds_back)} in all)`).join(" · ")}
                   {f.single_points.length > 5 && <span className="text-muted"> · and {f.single_points.length - 5} more suppliers on a quarter or more of orders (see Chase list)</span>}
                 </div>
               )}
@@ -370,7 +386,7 @@ function FlowAnswers({ f, sel, chase, onSelect }: { f: FlowResp; sel: FlowSel; c
       const cs = Object.entries(s.customers).sort((a, b) => b[1] - a[1])
       return {
         h: `${s.name} holds back`, big: money("supplier", s.value),
-        sub: `of the ${money("month", total)} at risk in ${MONTH_NAME[month]} · ` + (s.group ? `${s.parts} late parts across these suppliers` : `mainly ${s.main_part}${s.parts > 1 ? ` · ${s.parts} late parts` : ""}${s.orders ? ` · ${s.orders} orders` : ""}`),
+        sub: `of the ${money("month", total)} at risk in ${MONTH_NAME[month]} · ` + (s.group ? `${s.parts} late parts across these suppliers` : `mainly ${s.main_part}${s.parts > 1 ? ` · ${s.parts} late parts` : ""}${s.orders ? ` · held back by more than ₹10,000 on ${s.orders} of ${f.orders_in_plan} orders` : ""}`),
         ordersTitle: "Customers waiting on it · ₹ it holds back", orders: null, customers: cs,
         first: s.group ? undefined : chase.find((i) => i.supplier === s.name),
       }

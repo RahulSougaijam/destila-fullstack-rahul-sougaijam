@@ -226,7 +226,7 @@ def rollup(conn, run_id: int, by: str, where: str = "", params: tuple = ()) -> l
     spec = {
         "day": ("build_date", "", "", "build_date"),
         "order": ("so_id", ", MIN(customer) AS customer", "", "value_at_risk DESC"),
-        "product": ("fg_code", ", MIN(fg_name) AS name", "", "value_at_risk DESC"),
+        "product": ("fg_code", ", MIN(fg_name) AS name, COUNT(DISTINCT so_id) AS orders", "", "value_at_risk DESC"),
         "customer": ("customer", "", "", "value_at_risk DESC"),
     }[by]
     sql = ROLLUP_SQL.format(key=spec[0], extra=spec[1], extra_group=spec[2], order=spec[3], where=where)

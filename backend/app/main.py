@@ -240,7 +240,9 @@ def create_app(service: Service | None = None) -> FastAPI:
                                     "confidence, why, wait_cost FROM app.run_chase WHERE run_id=%s AND so_id=%s ORDER BY rank", (r, so_id))
             dates = store._dicts(c, "SELECT * FROM app.run_order WHERE run_id=%s AND so_id=%s", (r, so_id))
             sups = {x["vendor_id"]: x for x in store._dicts(c, """
-                SELECT vendor_id, MIN(vendor_name) AS vendor_name, COUNT(DISTINCT so_id) AS orders, SUM(holds_back) AS holds_back,
+                SELECT vendor_id, MIN(vendor_name) AS vendor_name,
+                       COUNT(DISTINCT so_id) FILTER (WHERE holds_back > 1e4) AS orders,   -- same rule as the Month page: held back by more than Rs 10,000
+                       SUM(holds_back) AS holds_back,
                        SUM(qty * p_by_month_end) / NULLIF(SUM(qty), 0) AS share_arriving_in_time
                 FROM app.run_source WHERE run_id=%s AND vendor_id IS NOT NULL GROUP BY vendor_id""", (r,))}
         by_line: dict = {}
@@ -279,9 +281,12 @@ def create_app(service: Service | None = None) -> FastAPI:
                 "planned_value": act["planned_value"], "built_value": act["built_value_so_far_in_month"]}
 
     @app.get("/api/products")
-    def products(as_of: str = DEFAULT_AS_OF, month: str = DEFAULT_MONTH, day: str | None = None, so_id: str | None = None):
+    def products(as_of: str = DEFAULT_AS_OF, month: str = DEFAULT_MONTH, day: str | None = None, so_id: str | None = None,
+                 customer: str | None = None):
         r = rid(as_of, month)
         conds, params = [], []
+        if customer:
+            conds.append("customer = %s"); params.append(customer)
         if day:
             conds.append("build_date = %s"); params.append(day)
         if so_id:
