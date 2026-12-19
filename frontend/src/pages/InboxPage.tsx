@@ -11,7 +11,7 @@ import { money, shortDate, units } from "@/lib/format"
 type Sev = { critical: number; warning: number; watch: number }
 type Part = { row_id: number; rm_code: string; rm_name: string; qty_needed: number; qty_usable: number; stage: string; owner: string
   days_in_stage: number; root_cause: string; severity: string; vendor: string | null; po_id: string | null }
-type Build = Sev & { key: string; fg_code: string; fg_name: string; build_date: string; planned_qty: number; value: number | null; rows: number; parts: Part[] }
+type Build = Sev & { key: string; fg_code: string; fg_name: string; build_date: string; planned_qty: number; plan_dates?: number; value: number | null; rows: number; parts: Part[] }
 type Order = Sev & { key: string; so_id: string; customer: string; due_date: string; so_value: number; value: number; rows: number
   no_value_builds: number; children: Build[] }
 type Top = Sev & { key: string; value: number; rows: number; orders: number; children: Order[] }
@@ -144,7 +144,7 @@ function CeoView({ d, set, f }: { d: InboxResp; set: (k: string, v: string | nul
               className={`grid w-full grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-hair py-2 text-left hover:bg-neutral-soft ${f.owner === o.key ? "font-semibold" : ""}`}>
               <span className="text-[16px]">{o.key} <span className="text-[14px] font-normal text-muted">· {o.rows} problems · builds touched {money("supplier", o.value)}</span></span>
               <SevCounts x={o} compact />
-              <span className="whitespace-nowrap text-[14px] font-normal text-muted underline">{f.owner === o.key ? "Clear ✕" : "See list ↓"}</span>
+              <span className="whitespace-nowrap text-[14px] font-normal text-muted underline">{f.owner === o.key ? "Clear ✕" : "See list"}</span>
             </button>
           ))}
           <p className="mt-2 text-[14px] text-muted">Problems add up to {d.all.rows}. ₹ per owner overlaps: one build can wait on several owners.</p>
@@ -262,7 +262,9 @@ function Tree({ d, group, set, open, setOpen }: {
                 {isOpen(`o:${t.key}:${o.key}`) && o.children.map((b) => (
                   <div key={b.key}>
                     <Row k={`b:${t.key}:${b.key}`} open={isOpen(`b:${t.key}:${b.key}`)} toggle={toggle} level={2}
-                      left={<>{b.fg_name} <span className="text-muted">· build {shortDate(b.build_date)} · {units(b.planned_qty)} units · {plural(b.rows, "part")} short</span></>}
+                      left={<>{b.fg_name} <span className="text-muted">· {(b.plan_dates ?? 1) > 1
+                        ? <>from {shortDate(b.build_date)} · {units(b.planned_qty)} units still to build</>
+                        : <>build {shortDate(b.build_date)} · {units(b.planned_qty)} units</>} · {plural(b.rows, "part")} short</span></>}
                       right={<><SevCounts x={b} compact /><span className="w-[90px] text-right tabular">{b.value == null ? <span className="text-[14px] text-muted">value not given</span> : money("line", b.value)}</span></>} />
                     {isOpen(`b:${t.key}:${b.key}`) && <Parts parts={b.parts} so={o.so_id} month={monthOf(b.build_date)} fc={d.forecast} />}
                   </div>

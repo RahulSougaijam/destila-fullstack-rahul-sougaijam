@@ -109,7 +109,7 @@ class Service:
                 ip = inbox.path(self.data_dir)
                 if os.path.exists(ip):
                     db.load_one(conn, ip, "value_chain_inbox")
-                    self.inbox = inbox.prepare(db.read_one(conn, "value_chain_inbox"))
+                    self.inbox = inbox.prepare(db.read_one(conn, "value_chain_inbox"), plan=self.tables.plan)
                 self._save_load_flags(conn)
             self.state = "precomputing"
             for i, (as_of, month) in enumerate(self.precompute):

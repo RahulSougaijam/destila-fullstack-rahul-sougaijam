@@ -74,3 +74,16 @@ def test_whole_view_is_valid_json_with_blanks_as_null(d):
     parts = [p for t in v["tree"] for o in t["children"] for b in o["children"] for p in b["parts"]]
     assert sum(p["vendor"] is None for p in parts) == 105
     assert sum(c["value"] for c in v["customers_all"]) == pytest.approx(v["all"]["value"])
+
+
+def test_rolled_up_builds_are_marked_and_totals_unchanged(d):
+    """The file puts each order and product's remaining quantity on its next build date: 80 of 99 builds cover
+    more than one plan date (labelled "from <date> ... still to build"). Totals and severity stay as the file has them."""
+    from app.engine.loader import load
+    p = inbox.prepare(pd.read_csv(inbox.path(DATA), dtype=str).fillna(""), plan=load(DATA).plan)
+    builds = p.drop_duplicates(inbox.BUILD)
+    assert len(builds) == 99 and (builds.plan_dates > 1).sum() == 80
+    so168 = builds[(builds.so_id == "SO-168") & (builds.fg_code == "CH-90-BS")].iloc[0]
+    assert so168.planned_qty == 300 and so168.plan_dates == 3          # 50 on 16 Dec, 100 on 22 Dec, 150 on 23 Dec
+    assert inbox.view(p, {})["all"] == inbox.view(d, {})["all"]           # same totals with or without the plan
+    assert (p.severity == d.severity).all()
