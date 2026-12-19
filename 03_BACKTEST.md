@@ -186,7 +186,7 @@ Decide all three and their pass/fail rule before the run. Then test once on the 
 
 ## What changed because of it
 
-1. **New parameter: time from need to PO raised** (`learned_delay`, P18), learned only from data before the as-of date. It replaced "0%" as the treatment of missing POs. **Why:** run 1 showed that neither "never" nor "raised today" matched both dates. The learned delay matches "built by planned date" on both dates, and it is grounded in history rather than an assumption. December as of 15 Dec moved from 37.6% to **37.7%** in month and 25.7% to **25.8%** on time, which is within noise. It barely moves the score because history says late POs rarely arrive in time.
+1. **New parameter: time from need to PO raised** (`learned_delay`, P18), learned only from data before the as-of date. It replaced "0%" as the treatment of missing POs. **Why:** run 1 showed that neither "never" nor "raised today" matched both dates. The learned delay matches "built by planned date" on both dates, and it is grounded in history rather than an assumption. December as of 15 Dec moved from 37.6% to **37.7%** (now 38.2% with P19) in month and 25.7% to **25.8%** on time, which is within noise. It barely moves the score because history says late POs rarely arrive in time.
 2. **Not changed:** the in-month underprediction (-11.5 points). The run 2 diagnosis pointed at old POs judged on the lane average, but the October check (above) did not support that, so the lane curve was left as it is.
 3. **New parameter: POs older than every recorded lead time** (P19), tested once on the 1 Dec run (run 3) and **kept**: for the PO lines it affects, the gap to what actually arrived went from 32 to 12.6 points, and the on-time measure stayed inside the agreed guard.
 
